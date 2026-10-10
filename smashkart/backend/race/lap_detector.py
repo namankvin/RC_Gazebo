@@ -2,16 +2,23 @@ class LapDetector:
     def __init__(self, initial_progress):
         self.progress = initial_progress
         self.travelled = 0.0
+        self.next_checkpoint = 1
 
-    def advance(self, progress):
+    def advance(self, progress, finish_crossed=True):
         delta = (progress - self.progress + 0.5) % 1 - 0.5
         # Reject reverse jitter; never move the accepted reference backwards.
         if delta < 0 or delta > 0.12:
             return 0.0, False
         crossed = self.progress > 0.8 and progress < 0.2
         self.travelled += delta
-        valid_lap = crossed and self.travelled >= 0.8
-        if valid_lap:
+        for checkpoint in range(self.next_checkpoint, 4):
+            if self.progress <= checkpoint / 4 + 1e-9 and checkpoint / 4 <= self.progress + delta + 1e-9:
+                self.next_checkpoint = checkpoint + 1
+            else:
+                break
+        valid_lap = crossed and finish_crossed and self.travelled >= 0.8 and self.next_checkpoint == 4
+        if crossed:
             self.travelled = progress
+            self.next_checkpoint = 1
         self.progress = progress
         return delta, valid_lap

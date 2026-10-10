@@ -17,7 +17,7 @@ class RaceEngine:
             lap=0, visible=False, status='NOT_VISIBLE', speed_mps=0.0,
             last_lap_ms=None, best_lap_ms=None, current_lap_ms=0.0, total_time=0.0,
             distance=0.0, lap_start=0.0, last_seen=None, detector=None,
-            checkpoints=OrderedDict(), last_update=0.0, timing_valid=False) for c in self.config}
+            checkpoints=OrderedDict(), last_update=0.0, timing_valid=False, accepted_xy=None) for c in self.config}
 
     def update(self, telemetry):
         if telemetry.timestamp < self.race_time:
@@ -27,6 +27,10 @@ class RaceEngine:
             if car.id not in self.states or not car.visible or not all(math.isfinite(v) for v in (car.x, car.y)):
                 continue
             state = self.states[car.id]
+            if not self.path.contains(car.x, car.y):
+                state.update(visible=True, status='OFF_TRACK', x=car.x, y=car.y,
+                    heading=car.heading, last_seen=telemetry.timestamp, speed_mps=0.0)
+                continue
             detector = state['detector']
             elapsed = telemetry.timestamp - state['last_update']
             reacquiring = state['last_seen'] is not None and telemetry.timestamp - state['last_seen'] > 1.0
@@ -35,6 +39,7 @@ class RaceEngine:
             p, off_track = self.path.project(car.x, car.y,
                 detector.progress if detector and not reacquiring else None, max_delta)
             if off_track > 0.55:
+                state.update(visible=True, status='REJECTED_JUMP', last_seen=telemetry.timestamp, speed_mps=0.0)
                 continue
             old_distance = state['distance']
             old_time = state['last_update']
@@ -48,7 +53,8 @@ class RaceEngine:
                 state['checkpoints'][math.floor(state['distance'] * self.CHECKPOINTS)] = telemetry.timestamp
             else:
                 previous_progress = detector.progress
-                delta, lap = detector.advance(p)
+                delta, lap = detector.advance(p, self.path.crosses_finish(
+                    state['accepted_xy'], (car.x, car.y)))
                 new_distance = old_distance + delta
                 # Interpolate each checkpoint crossing between consecutive observations.
                 for checkpoint in range(math.floor(old_distance * self.CHECKPOINTS + 1e-8) + 1,
@@ -68,12 +74,15 @@ class RaceEngine:
                     state['timing_valid'] = True
                     if lap:
                         state['lap'] += 1
-                state['distance'] = new_distance
+                state['distance'] = state['lap'] + detector.progress
+                if crossed_finish and not lap:
+                    state['checkpoints'].clear()
                 if elapsed > 0:
                     state['speed_mps'] = delta * self.path.length / elapsed
                 while len(state['checkpoints']) > 400:
                     state['checkpoints'].popitem(last=False)
             state.update(x=car.x, y=car.y, heading=car.heading, progress=detector.progress,
+                accepted_xy=(car.x, car.y),
                 visible=True, status='RACING', last_seen=telemetry.timestamp,
                 last_update=telemetry.timestamp, total_time=telemetry.timestamp)
         for state in self.states.values():
@@ -93,14 +102,15 @@ class RaceEngine:
         return distance_gap * self.path.length / reference * 1000, laps, True
 
     def snapshot(self):
-        ordered = sorted(self.states.values(), key=lambda s: (-s['distance'], s['id']))
+        ordered = sorted(self.states.values(), key=lambda s: (-(s['lap'] + s['progress']), s['id']))
         result = []
         for i, state in enumerate(ordered):
             public = {k: v for k, v in state.items() if k not in
-                      ('detector', 'checkpoints', 'distance', 'lap_start', 'last_seen', 'last_update', 'timing_valid')}
+                      ('detector', 'checkpoints', 'distance', 'lap_start', 'last_seen', 'last_update', 'timing_valid', 'accepted_xy')}
             leader_gap, laps, estimated = self.gap(ordered[0], state) if i else (0, 0, False)
             ahead_gap, ahead_laps, ahead_estimated = self.gap(ordered[i - 1], state) if i else (0, 0, False)
-            public.update(position=i + 1, gap_to_leader_ms=leader_gap, gap_laps=laps,
+            public.update(position=i + 1, total_progress=state['lap'] + state['progress'],
+                gap_to_leader_ms=leader_gap, gap_laps=laps,
                 gap_estimated=estimated, gap_to_ahead_ms=ahead_gap, gap_to_ahead_laps=ahead_laps,
                 ahead_gap_estimated=ahead_estimated)
             result.append(public)

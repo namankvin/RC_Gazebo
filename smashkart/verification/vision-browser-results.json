@@ -17,33 +17,33 @@
     "connected": true,
     "error": null,
     "telemetry": {
-      "timestamp": 0.9456092920008814,
+      "timestamp": 0.9556864170008339,
       "cars": [
         {
           "id": 3,
-          "x": 0.6198134422302246,
+          "x": 0.6183415055274963,
           "y": 0.9553787112236023,
           "heading": 0,
           "visible": true
         },
         {
           "id": 2,
-          "x": 0.7640644907951355,
-          "y": 0.6658569574356079,
+          "x": 0.7655364274978638,
+          "y": 0.667666494846344,
           "heading": 0,
           "visible": true
         },
         {
           "id": 4,
-          "x": 0.21502737700939178,
-          "y": 0.0650993213057518,
+          "x": 0.21208347380161285,
+          "y": 0.0632898136973381,
           "heading": 0,
           "visible": true
         },
         {
           "id": 1,
-          "x": 0.819998562335968,
-          "y": 0.03976617008447647,
+          "x": 0.8214704990386963,
+          "y": 0.04157567769289017,
           "heading": 0,
           "visible": true
         }
@@ -63,7 +63,7 @@
       "unknown_ids": [],
       "duplicate_ids": [],
       "mapped_cars": 4,
-      "processing_ms": 3.78
+      "processing_ms": 4.72
     },
     "calibration_saved": true,
     "synthetic": true

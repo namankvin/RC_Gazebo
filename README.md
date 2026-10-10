@@ -48,3 +48,6 @@ cd ~/RC_Gazebo
 Launchers use local transport and the shared `smashkart` partition. Choose **Gazebo camera** in the dashboard and open **Camera** for the actual overhead image. The Gazebo world currently contains the static track; moving race cars are provided by simulation mode.
 
 The footprint is independently verified as **22 × 18 ft**, with the downward camera **12 ft above the ground**. See [Gazebo details](GAZEBO.md) and [verification evidence](smashkart/verification/RESULTS.md).
+
+[Fixed track workflow](smashkart/TRACK_WORKFLOW.md) covers the sample map, binary
+mask, red centerline, ordered checkpoints, lap counting and leaderboard output.

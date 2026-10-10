@@ -7,8 +7,9 @@ video and physical-camera inputs. All leaderboard values come from the backend.
 The completed camera/calibration/integration workflow is documented in
 [CAMERA_SETUP.md](CAMERA_SETUP.md), including the image-based **Synthetic camera
 (ArUco)** source, browser calibration, reproducible video fixtures, and Vedant's
-processor handoff. Track-mask/progress/checkpoint/leaderboard revisions remain
-Vedant's work; the existing race engine is a baseline demonstration.
+processor handoff. The updated assignment adds fixed map/mask/centerline assets, checkpoint laps and
+leaderboard output: see [TRACK_WORKFLOW.md](TRACK_WORKFLOW.md). Nearest-point/
+progress/jump work can integrate through the existing projection boundary.
 
 ## Run tomorrow's demonstration
 

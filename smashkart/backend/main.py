@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .inputs.simulator import SimulatorInput
@@ -203,7 +203,25 @@ async def cars():
 
 @app.get('/api/track')
 async def track():
-    return dict(TRACK, length_m=PATH.length)
+    return dict(TRACK, centreline=PATH.points.tolist(), length_m=PATH.length,
+        finish_line=PATH.finish_line, assets={name: f'/api/track/assets/{name}' for name in
+        ('map.png', 'mask.png', 'centerline.png', 'manifest.json')} if PATH.assets else {},
+        map_sample=PATH.asset_manifest.get('sample', True) if PATH.asset_manifest else True)
+
+
+@app.get('/api/track/assets/{name}')
+async def track_asset(name: str):
+    if not PATH.assets or name not in ('map.png', 'mask.png', 'centerline.png', 'manifest.json'):
+        raise HTTPException(404, 'Unknown track asset.')
+    return FileResponse(PATH.assets.directory / name)
+
+
+@app.get('/api/leaderboard')
+async def leaderboard():
+    return dict(race_time=app.state.race.race_time, cars=[dict(car_id=car['id'],
+        lap_number=car['lap'], track_progress=car['progress'],
+        total_progress=car['lap'] + car['progress'], position=car['position'],
+        status=car['status']) for car in app.state.race.engine.snapshot()])
 
 
 @app.post('/api/race/start')

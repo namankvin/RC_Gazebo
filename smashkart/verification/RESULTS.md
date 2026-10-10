@@ -1,5 +1,26 @@
 # Verification
 
+## Updated track assignment — 10 October 2026
+
+- **26 Python tests passed**, including fixed asset/mask integrity, ordered
+  centerline distance, finite finish-line geometry, forward/reverse direction,
+  skipped checkpoints, off-track progress freeze and leaderboard API output.
+  An integration test decodes 901 rendered camera frames through calibration,
+  mask validation, lap counting and leaderboard sorting; all four cars complete
+  at least one validated lap. Evidence: `track-python-tests.txt`.
+- Frontend typecheck/production build passed: `track-build.txt`.
+- Existing race dashboard regression passed with updated lap rules: two or more
+  laps per car, times/gaps, controls, visibility and responsive rendering.
+- New browser tests passed for fixed map, mask, red centerline/checkpoint views,
+  asset links and the compact leaderboard contract: `track-browser-results.json`.
+  Desktop/mobile screenshots are `track-assets-desktop.png` and
+  `track-assets-mobile.png`; previews were visually inspected.
+- Calibration/vision browser tests passed after the integration changes.
+- The checked-in road width is approximate and the assets are explicitly marked
+  as a sample. Physical map/camera verification and the raised crossover remain
+  field checks. The baseline projection method remains replaceable separately
+  from the newly completed map/lap/leaderboard modules.
+
 ## Camera and integration update — 10 October 2026
 
 - **19 Python tests passed**, including the original race tests and new

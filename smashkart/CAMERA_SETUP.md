@@ -2,9 +2,11 @@
 
 This deliverable owns camera/video/Gazebo acquisition, ArUco IDs and pixel
 centres, camera-to-map calibration, diagnostics, and the backend/browser
-handoff. Vedant owns track masks/lines, track validation, nearest-point matching,
-progress/jump validation, checkpoints, laps, timing and leaderboard calculation.
-The existing race engine remains a baseline demo until his processor replaces it.
+handoff. The updated assignment also includes fixed map/mask/red-centerline
+assets, checkpoint/finish lap validation and leaderboard output, now implemented
+in [TRACK_WORKFLOW.md](TRACK_WORKFLOW.md). That assignment supersedes the earlier
+split. Existing projection/continuity supplies progress until Vedant's
+nearest-point/progress/jump implementation is integrated.
 
 ## Demonstrate without hardware
 
@@ -123,10 +125,10 @@ Heading follows the transformed top marker edge from corner 0 to corner 1,
 positive from map +X toward map +Y. Align that reference consistently on cars,
 or have the downstream adapter apply a known mounting offset.
 
-## Handoff to Vedant
+## Coordinate handoff and optional processor replacement
 
 `GET /api/telemetry` and `WS /ws/telemetry` expose mapped observations **before**
-the baseline engine performs track validation, progress, laps or ranking:
+the race engine performs track validation, progress, laps or ranking:
 
 ```json
 {
@@ -140,7 +142,7 @@ the baseline engine performs track validation, progress, laps or ranking:
 ```
 
 - Positions use normalized map coordinates; out-of-map positions are not clamped.
-  Vedant should apply his track mask and acceptance policy.
+  The default processor applies the fixed map mask and acceptance policy.
 - Timestamp is seconds on the race clock, excluding pauses. Source switches,
   resets and calibration changes reset the clock and processor. Packets while
   paused can have equal timestamps. The processor must not divide by zero or
@@ -150,7 +152,10 @@ the baseline engine performs track validation, progress, laps or ranking:
   reacquisition, jumps and laps belongs to the race processor.
 - Race output for the website remains on `GET /api/race` / `WS /ws/race`.
 
-To replace the baseline engine without editing capture or frontend code:
+The default processor now owns map-mask and checkpoint/lap/leaderboard behavior.
+A whole-processor replacement must preserve those rules and the dashboard contract.
+For Vedant’s narrower progress work, replace/adapt `TrackPath.project` instead.
+An optional whole-processor replacement without editing capture/frontend code:
 
 ```sh
 export SMASHKART_RACE_PROCESSOR=backend.vedant.adapter:RaceProcessor

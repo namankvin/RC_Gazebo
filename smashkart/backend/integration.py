@@ -1,4 +1,4 @@
-"""Replaceable boundary owned by Vedant: Telemetry in, dashboard car states out."""
+"""Optional processor replacement: Telemetry in, dashboard car states out."""
 import importlib
 import os
 from typing import Protocol

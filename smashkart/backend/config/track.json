@@ -2575,5 +2575,6 @@
       ]
     ],
     "note": "Approximate Gazebo preview alignment only. Recalibrate using four coplanar surveyed track points for timing."
-  }
+  },
+  "assets_dir": "track_assets"
 }

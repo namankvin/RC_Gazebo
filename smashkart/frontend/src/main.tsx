@@ -5,7 +5,7 @@ import VisionSetup, {type VisionState} from './VisionSetup'
 
 type Car = {id:number; aruco_id:number; name:string; short_name:string; color:string; x:number; y:number; heading:number; position:number; lap:number; progress:number; last_lap_ms:number|null; best_lap_ms:number|null; current_lap_ms:number; gap_to_leader_ms:number; gap_to_ahead_ms:number; gap_laps:number; gap_to_ahead_laps:number; gap_estimated:boolean; ahead_gap_estimated:boolean; speed_mps:number; visible:boolean; status:string}
 type Race = {race_time:number; status:string; source:string; source_connected:boolean; source_error:string|null; speed_multiplier:number; cars:Car[]; track_length_m:number; vision?:VisionState}
-type Track = {name:string; centreline:number[][]; dimensions_m:number[]; length_m:number}
+type Track = {name:string; centreline:number[][]; dimensions_m:number[]; length_m:number; assets?:Record<string,string>;map_sample?:boolean;finish_line?:{a:number[];b:number[]}}
 const origin = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const api = (path:string) => `${origin}${path}`
 const lapTime = (ms:number|null|undefined) => {
@@ -76,7 +76,8 @@ function TrackMap({track,cars,selected,onSelect}:{track:Track;cars:Car[];selecte
     <path d={path} stroke="#0a0e09" strokeWidth="56" fill="none" strokeLinejoin="round"/>
     <path d={path} stroke="#56624b" strokeWidth="44" fill="none" strokeLinejoin="round"/>
     <path d={path} stroke="#273023" strokeWidth="38" fill="none" strokeLinejoin="round"/>
-    <path d={path} stroke="#737f62" strokeWidth="1.4" strokeDasharray="7 10" fill="none" opacity=".55"/>
+    <path d={path} stroke="#ff4747" strokeWidth="2" fill="none" opacity=".85"/>
+    {track.finish_line&&<line x1={80+track.finish_line.a[0]*840} y1={70+track.finish_line.a[1]*680} x2={80+track.finish_line.b[0]*840} y2={70+track.finish_line.b[1]*680} stroke="#c4f65a" strokeWidth="4"/>}
     <text x="560" y="248" className="map-sector">S1</text><text x="717" y="664" className="map-sector">S2</text><text x="182" y="374" className="map-sector">S3</text>
     <text x="528" y="470" className="map-bridge" transform="rotate(-77 528 470)">CROSSOVER</text>
     <rect x={80+fx*840-7} y={70+fy*680-22} width="14" height="44" fill="url(#finish)"/>
@@ -111,6 +112,18 @@ function CameraView({source}:{source:string}) {
   return <div className="camera-view">{frame&&!failed?<img src={frame} alt="Overhead camera with ArUco detections"/>:<div className="camera-empty"><span>◎</span><h3>Waiting for overhead frames</h3><p>Start the selected input to view the camera feed.</p></div>}<div className="camera-caption"><span className="pulse-dot"/>{['simulation','vision_demo'].includes(source)?'SYNTHETIC CAMERA · ARUCO DEMO':'OVERHEAD CAMERA · DETECTION OVERLAY'}<span>12 FT OVERHEAD</span></div></div>
 }
 
+function TrackAssetsView({track}:{track:Track|null}) {
+  const [view,setView]=useState('centerline.png')
+  if(!track?.assets?.[view]) return null
+  return <details className="panel track-assets"><summary>Track map, mask & checkpoints</summary>
+    <p>{track.map_sample?'Sample map from the Gazebo circuit · approximate road width. Replace with the surveyed physical track map before racing.':'Fixed track map supplied by the operator.'}</p>
+    <div className="track-asset-tabs" role="group" aria-label="Track asset views">{[['map.png','Fixed map'],['mask.png','Track mask'],['centerline.png','Red centerline & checkpoints']].map(([file,label])=><button key={file} className={view===file?'active':''} onClick={()=>setView(file)}>{label}</button>)}</div>
+    <img src={api(track.assets[view])} alt={view==='mask.png'?'Binary track mask: white road, black out of bounds':view==='map.png'?'Predefined fixed track map':'Red racing centerline with finish line and ordered checkpoints'}/>
+    <p>White mask pixels accept car positions; black pixels reject them. Visit CP1 → CP2 → CP3, then cross FINISH forward to complete a lap. Ranking uses completed laps + accepted progress.</p>
+    <div className="track-asset-tabs">{Object.entries(track.assets).map(([file,url])=><a key={file} href={api(url)} target="_blank" rel="noreferrer">Open {file}</a>)}</div>
+  </details>
+}
+
 function App() {
   const {race,track,connected,error,setError,command,pending}=useRace()
   const [selected,setSelected]=useState(1)
@@ -135,10 +148,11 @@ function App() {
         <section className="timing-panel panel"><div className="panel-heading"><div><span className="eyebrow">LIVE CLASSIFICATION</span><h2>Timing tower</h2></div><span className="live-badge"><span className="pulse-dot"/>{connected?'LIVE':'OFFLINE'}</span></div>
           <div className="table-scroll"><table><thead><tr><th>POS</th><th>KART</th><th>LAPS</th><th>GAP</th><th>LAST / BEST</th></tr></thead><tbody>{cars.map(car=><tr key={car.id} tabIndex={0} className={`${selected===car.id?'selected':''} ${!car.visible?'not-visible':''}`} aria-label={`Select ${car.name} in position ${car.position}`} onClick={()=>setSelected(car.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ') {e.preventDefault();setSelected(car.id)}}}><td><span className={`position ${car.position===1?'leader':''}`}>{String(car.position).padStart(2,'0')}</span></td><td><div className="kart-name"><i style={{background:car.color}}/><div><strong>{car.short_name}</strong><small>{car.visible?car.name:'Not visible'}</small></div></div></td><td className="mono laps-cell">{car.lap}</td><td className={`gap-cell mono ${car.position===1?'leader-gap':''}`}>{gap(car)}</td><td className="lap-cell mono"><span>{lapTime(car.last_lap_ms)}</span><small className={fastest?.id===car.id?'purple':''}>{fastest?.id===car.id?'◆ ':''}{lapTime(car.best_lap_ms)}</small></td></tr>)}</tbody></table></div>
           <div className="tower-note"><span>◆ Session fastest</span><span>≈ Estimated gap</span></div>
-          <div className="selected-kart" style={{'--kart-color':kart?.color||'#c4f65a'} as React.CSSProperties}><div className="selected-heading"><div><span className="eyebrow">KART TELEMETRY</span><h3>{kart?.name||'Select a kart'} <span>{kart?`P${kart.position}`:'—'}</span></h3></div><span className="kart-number">{String(selected).padStart(2,'0')}</span></div><div className="detail-grid"><div><small>CURRENT LAP</small><strong className="mono">{lapTime(kart?.current_lap_ms)}</strong></div><div><small>INTERVAL AHEAD</small><strong className="mono">{kart?gap(kart,true):'—'}</strong></div><div><small>SPEED</small><strong className="mono">{kart?.speed_mps.toFixed(2)||'0.00'} <sub>M/S</sub></strong></div><div><small>TAG / STATUS</small><strong className="tag-status">#{kart?.aruco_id||selected} <span>{kart?.visible?(running?'RACING':race?.status==='paused'?'PAUSED':'READY'):'NOT VISIBLE'}</span></strong></div></div><div className="progress-label"><span>LAP PROGRESS</span><b>{Math.round((kart?.progress||0)*100)}%</b></div><div className="progress-bar"><span style={{width:`${(kart?.progress||0)*100}%`}}/></div></div>
+          <div className="selected-kart" style={{'--kart-color':kart?.color||'#c4f65a'} as React.CSSProperties}><div className="selected-heading"><div><span className="eyebrow">KART TELEMETRY</span><h3>{kart?.name||'Select a kart'} <span>{kart?`P${kart.position}`:'—'}</span></h3></div><span className="kart-number">{String(selected).padStart(2,'0')}</span></div><div className="detail-grid"><div><small>CURRENT LAP</small><strong className="mono">{lapTime(kart?.current_lap_ms)}</strong></div><div><small>INTERVAL AHEAD</small><strong className="mono">{kart?gap(kart,true):'—'}</strong></div><div><small>SPEED</small><strong className="mono">{kart?.speed_mps.toFixed(2)||'0.00'} <sub>M/S</sub></strong></div><div><small>TAG / STATUS</small><strong className="tag-status">#{kart?.aruco_id||selected} <span>{kart?.visible?(kart.status!=='RACING'?kart.status:running?'RACING':race?.status==='paused'?'PAUSED':'READY'):'NOT VISIBLE'}</span></strong></div></div><div className="progress-label"><span>LAP PROGRESS</span><b>{Math.round((kart?.progress||0)*100)}%</b></div><div className="progress-bar"><span style={{width:`${(kart?.progress||0)*100}%`}}/></div></div>
         </section>
       </div>
       <section className="controls panel"><div className="control-label"><span className="control-icon">⚑</span><div><strong>Session controls</strong><small>{race?.source==='simulation'?'Deterministic four-kart simulation':'Overhead vision telemetry'}</small></div></div><div className="source-picker"><label htmlFor="source">INPUT SOURCE</label><select id="source" value={race?.source||'simulation'} disabled={pending||!connected} onChange={e=>command(`/api/source/${e.target.value}`)}><option value="simulation">Simulation</option><option value="vision_demo">Synthetic camera (ArUco)</option><option value="gazebo">Gazebo camera</option><option value="video">Video file</option><option value="camera">Physical camera</option></select></div><div className="speed-picker" aria-label="Simulation speed">{[1,2,5].map(speed=><button key={speed} disabled={pending||!connected||race?.source!=='simulation'} className={race?.speed_multiplier===speed?'active':''} onClick={()=>command('/api/race/speed',{multiplier:speed})}>{speed}×</button>)}</div><div className="control-buttons"><button className="reset-button" aria-label="Reset" disabled={pending||!connected} onClick={()=>command('/api/race/reset')}>↺ <span>Reset</span></button><button className={running?'pause-button':'start-button'} aria-label={running?'Pause':race?.status==='paused'?'Resume race':'Start race'} disabled={pending||!connected} onClick={()=>command(running?'/api/race/pause':'/api/race/start')}>{running?'Ⅱ':'▶'} <span>{running?'Pause':race?.status==='paused'?'Resume race':'Start race'}</span></button></div></section>
+      <TrackAssetsView track={track}/>
       <VisionSetup source={race?.source||'simulation'} running={running} vision={race?.vision}/>
       <footer className="page-footer"><span>SMASHKART <b>/</b> PRECISION IN EVERY LAP</span><span>{race?.source==='simulation'?'SIMULATED TELEMETRY':race?.source==='vision_demo'?'SYNTHETIC VISION TELEMETRY':'CAMERA TELEMETRY'} <b>·</b> 20 HZ LIVE UPDATES</span></footer>
     </main>

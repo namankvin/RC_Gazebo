@@ -1,0 +1,49 @@
+{
+  "passed": true,
+  "checks": [
+    "fixed map",
+    "binary mask view",
+    "red centerline and checkpoints",
+    "download links",
+    "compact leaderboard contract",
+    "mobile layout"
+  ],
+  "leaderboard": {
+    "race_time": 0,
+    "cars": [
+      {
+        "car_id": 4,
+        "lap_number": 0,
+        "track_progress": 0.02100000000000001,
+        "total_progress": 0.02100000000000001,
+        "position": 1,
+        "status": "RACING"
+      },
+      {
+        "car_id": 3,
+        "lap_number": 0,
+        "track_progress": 0.013999999999999995,
+        "total_progress": 0.013999999999999995,
+        "position": 2,
+        "status": "RACING"
+      },
+      {
+        "car_id": 2,
+        "lap_number": 0,
+        "track_progress": 0.007000000000000008,
+        "total_progress": 0.007000000000000008,
+        "position": 3,
+        "status": "RACING"
+      },
+      {
+        "car_id": 1,
+        "lap_number": 0,
+        "track_progress": 0,
+        "total_progress": 0,
+        "position": 4,
+        "status": "RACING"
+      }
+    ]
+  },
+  "errors": []
+}
