@@ -1,0 +1,18 @@
+/clock
+/gazebo/resource_paths
+/overhead_camera/camera_info
+/overhead_camera/image
+/sensors/marker
+/stats
+/world/rc_track_world/clock
+/world/rc_track_world/dynamic_pose/info
+/world/rc_track_world/pose/info
+/world/rc_track_world/scene/deletion
+/world/rc_track_world/scene/info
+/world/rc_track_world/state
+/world/rc_track_world/stats
+/world/rc_track_world/light_config
+/world/rc_track_world/material_color
+Publishers [Address, Message Type]:
+  tcp://127.0.0.1:57562, gz.msgs.Image
+No subscribers on topic [/overhead_camera/image]

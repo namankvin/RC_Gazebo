@@ -1,0 +1,19 @@
+# Local runtime evidence; keep the portable report and captured preview.
+verification/*.log
+verification/frame.json
+verification/*.ppm
+.DS_Store
+smashkart/.venv/
+smashkart/frontend/node_modules/
+smashkart/frontend/dist/
+smashkart/frontend/test-results/
+smashkart/.env
+**/__pycache__/
+**/.pytest_cache/
+smashkart/verification/*.log
+*.tsbuildinfo
+# Keep local configuration and the superseded archive out of the shared source.
+.env
+.env.*
+!.env.example
+RC_Gazebo_track_camera.zip

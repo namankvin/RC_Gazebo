@@ -1,0 +1,11 @@
+{
+  "connected": true,
+  "topic": "/overhead_camera/image",
+  "shape": [
+    720,
+    1280,
+    3
+  ],
+  "detections": [],
+  "missing_topic_returns_disconnected_without_crash": true
+}

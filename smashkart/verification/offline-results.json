@@ -1,0 +1,6 @@
+{
+  "gazebo_offline_backend_healthy": true,
+  "race_clock_continues_without_frames": true,
+  "cars_marked_not_visible": true,
+  "switch_back_to_simulation_restores_four_cars": true
+}

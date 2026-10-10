@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<sdf version="1.9">
+  <model name="track">
+    <static>true</static>
+
+    <link name="track_link">
+      <visual name="track_visual">
+        <!-- CAD is Y-up. Resize footprint to 22 x 18 feet; scale height
+             with length. Rotate Y to Z, centre XY,
+             and lift the lowest vertex 2 cm above the ground. -->
+        <pose>-3.43905945992093 -2.81739530512142 0.02 1.5707963267948966 0 0</pose>
+        <geometry>
+          <mesh>
+            <uri>meshes/track.stl</uri>
+            <scale>0.000449838768746146 0.000449838768746146 0.00073849311137373</scale>
+          </mesh>
+        </geometry>
+
+        <material>
+          <ambient>0.7 0.7 0.7 1</ambient>
+          <diffuse>0.7 0.7 0.7 1</diffuse>
+          <specular>0.1 0.1 0.1 1</specular>
+        </material>
+      </visual>
+    </link>
+
+  </model>
+</sdf>

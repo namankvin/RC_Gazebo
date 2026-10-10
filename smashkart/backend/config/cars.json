@@ -1,0 +1,30 @@
+[
+  {
+    "id": 1,
+    "aruco_id": 1,
+    "name": "Kart 1",
+    "short_name": "K01",
+    "color": "#c4f65a"
+  },
+  {
+    "id": 2,
+    "aruco_id": 2,
+    "name": "Kart 2",
+    "short_name": "K02",
+    "color": "#6cbdff"
+  },
+  {
+    "id": 3,
+    "aruco_id": 3,
+    "name": "Kart 3",
+    "short_name": "K03",
+    "color": "#ff9475"
+  },
+  {
+    "id": 4,
+    "aruco_id": 4,
+    "name": "Kart 4",
+    "short_name": "K04",
+    "color": "#bb98ff"
+  }
+]
