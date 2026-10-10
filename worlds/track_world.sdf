@@ -32,7 +32,7 @@
 
 <gui fullscreen="0">
 
-      
+
       <plugin filename="MinimalScene" name="3D View">
         <gz-gui>
           <title>3D View</title>
@@ -47,7 +47,7 @@
         <camera_pose>-6 -7 9 0 0.75 0.9</camera_pose>
       </plugin>
 
-      
+
       <plugin filename="EntityContextMenuPlugin" name="Entity context menu">
         <gz-gui>
           <property key="state" type="string">floating</property>
@@ -83,7 +83,7 @@
           <property key="showTitleBar" type="bool">false</property>
         </gz-gui>
       </plugin>
-      
+
       <plugin filename="WorldControl" name="World control">
         <gz-gui>
           <title>World control</title>
@@ -106,7 +106,7 @@
 
       </plugin>
 
-      
+
       <plugin filename="WorldStats" name="World stats">
         <gz-gui>
           <title>World stats</title>
@@ -136,14 +136,14 @@
         <topic>/overhead_camera/image</topic>
       </plugin>
 
-      
+
       <plugin filename="ComponentInspector" name="Component inspector">
         <gz-gui>
           <property type="string" key="state">docked</property>
         </gz-gui>
       </plugin>
 
-      
+
       <plugin filename="EntityTree" name="Entity tree">
         <gz-gui>
           <property type="string" key="state">docked</property>
@@ -151,7 +151,7 @@
       </plugin>
     </gui>
 
-    
+
     <light type="directional" name="sun">
       <cast_shadows>true</cast_shadows>
       <pose>0 0 10 0 0 0</pose>

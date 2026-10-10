@@ -2,6 +2,25 @@
 
 The race-tracking software lives in **[smashkart/](smashkart/README.md)**. The existing Gazebo track, mesh and world remain in their original locations.
 
+## First-time setup after cloning
+
+Requires Python, Node.js, and npm. Gazebo is optional for simulation mode.
+Private repository access must be granted before a collaborator can clone it.
+
+```sh
+git clone https://github.com/namankvin/RC_Gazebo.git
+cd RC_Gazebo/smashkart
+python3 -m venv --system-site-packages .venv
+.venv/bin/python -m pip install -r requirements.lock.txt
+cd frontend
+npm ci --include=optional
+cd ..
+./scripts/run_demo.sh
+```
+
+Install and launch using the same Node architecture; native Apple Silicon Node
+requires arm64 dependencies. The full guide covers Gazebo/Python requirements.
+
 ## Run the complete simulation demo
 
 ```sh
@@ -9,7 +28,7 @@ cd ~/RC_Gazebo/smashkart
 ./scripts/run_demo.sh
 ```
 
-Open **http://localhost:8000**, press **Start race**, and use **5×** to show laps quickly. Dependencies are installed in this checkout. The software works without Gazebo running.
+Open **http://localhost:8000**, press **Start race**, and use **5×** to show laps quickly. Run the first-time setup above for a fresh clone. The software works without Gazebo running.
 
 The [complete guide](smashkart/README.md) covers installation, separate backend/frontend launch, camera and video sources, calibration, timing logic, deployment, tests, limitations, and a 60-second explanation.
 
