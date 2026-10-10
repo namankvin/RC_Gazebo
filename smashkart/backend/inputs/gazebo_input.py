@@ -57,9 +57,11 @@ class GazeboInput(TelemetryInput):
             return Telemetry(race_time)
         self.error = None
         if sequence == self._processed:
+            self.error = self.tracker.diagnostics.get('calibration_error')
             return Telemetry(race_time)
         self._processed = sequence
         result = self.tracker.process(frame, race_time)
+        self.error = self.tracker.diagnostics.get('calibration_error')
         self.frame_jpeg, self.detections = self.tracker.frame_jpeg, self.tracker.detections
         return result
 

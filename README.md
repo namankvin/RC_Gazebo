@@ -32,6 +32,10 @@ Open **http://localhost:8000**, press **Start race**, and use **5×** to show la
 
 The [complete guide](smashkart/README.md) covers installation, separate backend/frontend launch, camera and video sources, calibration, timing logic, deployment, tests, limitations, and a 60-second explanation.
 
+[Camera setup and Vedant integration](smashkart/CAMERA_SETUP.md) covers browser-based
+four-point calibration, synthetic ArUco camera footage, raw telemetry, and the
+replaceable race-processing interface.
+
 ## Gazebo
 
 ```sh

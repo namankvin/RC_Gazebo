@@ -1,0 +1,39 @@
+{
+  "passed": true,
+  "checks": [
+    "local video through browser",
+    "calibration JSON import",
+    "four detected tags",
+    "invalid replacement preserves source",
+    "end of video",
+    "reset and replay"
+  ],
+  "sample": {
+    "source": "video",
+    "connected": true,
+    "error": null,
+    "telemetry": {
+      "timestamp": 0,
+      "cars": []
+    },
+    "diagnostics": {
+      "frame_size": [
+        1280,
+        720
+      ],
+      "detected_ids": [
+        2,
+        4,
+        3,
+        1
+      ],
+      "unknown_ids": [],
+      "duplicate_ids": [],
+      "mapped_cars": 4,
+      "processing_ms": 4.93
+    },
+    "calibration_saved": true,
+    "synthetic": false
+  },
+  "errors": []
+}

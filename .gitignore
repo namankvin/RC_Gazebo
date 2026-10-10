@@ -17,3 +17,5 @@ smashkart/verification/*.log
 .env.*
 !.env.example
 RC_Gazebo_track_camera.zip
+smashkart/backend/config/calibration.*.local.json
+smashkart/data/generated/

@@ -1,4 +1,32 @@
-# Verification — 7 October 2026
+# Verification
+
+## Camera and integration update — 10 October 2026
+
+- **19 Python tests passed**, including the original race tests and new
+  perspective-warped ArUco, unknown/duplicate IDs, calibration persistence,
+  source isolation, raw WebSocket handoff, resolution-change recovery,
+  mocked camera capture/staleness and replaceable processor tests.
+  Evidence: `vision-python-tests.txt`.
+- Production TypeScript/Vite build passed on native ARM Node 24.14.0.
+  Evidence: `vision-build.txt`.
+- Browser calibration tests passed: synthetic images through actual detection,
+  four reference clicks, save/import persistence, independent point mapping,
+  live observations, save disabled during racing, preview and mobile layout.
+  Evidence: `vision-browser-results.json`, `vision-calibration-desktop.png`
+  and `vision-calibration-mobile.png` (both screenshots visually inspected).
+- Generated an 8-second MJPEG clip and ground-truth coordinate samples.
+  Browser video tests passed for file opening, calibration JSON import,
+  four detected IDs, invalid file recovery, end-of-video and reset/replay.
+  Evidence: `video-browser-results.json`. Reproduce with the generator script;
+  generated media and local calibration profiles are intentionally ignored.
+- Existing dashboard browser regression passed on the isolated port 8010:
+  live ranking/laps/timing, selection, pause/resume/reset, refresh, camera view,
+  missing-video recovery and mobile layout. Updated `browser-results.json`.
+- No JavaScript page errors were captured. Physical capture used a mock device;
+  real camera permissions, optics and calibration still need field validation.
+  Gazebo results below are from the earlier verification, not a new native run.
+
+## Original verification — 7 October 2026
 
 ## Completed
 

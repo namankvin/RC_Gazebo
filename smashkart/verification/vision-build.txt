@@ -1,0 +1,13 @@
+
+> smashkart-live@1.0.0 build
+> tsc -b && vite build
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 29 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.48 kB │ gzip:  0.33 kB
+dist/assets/index-DQRjxW8y.css   17.21 kB │ gzip:  4.40 kB
+dist/assets/index-BEvCl3Yt.js   245.92 kB │ gzip: 76.89 kB
+✓ built in 614ms

@@ -4,6 +4,12 @@ A working local race-control prototype for the existing RC_Gazebo circuit. Four
 deterministic simulated karts feed the same position interface used by Gazebo,
 video and physical-camera inputs. All leaderboard values come from the backend.
 
+The completed camera/calibration/integration workflow is documented in
+[CAMERA_SETUP.md](CAMERA_SETUP.md), including the image-based **Synthetic camera
+(ArUco)** source, browser calibration, reproducible video fixtures, and Vedant's
+processor handoff. Track-mask/progress/checkpoint/leaderboard revisions remain
+Vedant's work; the existing race engine is a baseline demonstration.
+
 ## Run tomorrow's demonstration
 
 Dependencies are installed in this checkout. From a terminal:
@@ -237,6 +243,10 @@ generated markers were detected in a test image and in an encoded video fixture.
 
 ## Calibration
 
+Calibration can now be captured, saved, exported and imported directly in the
+dashboard's **Camera setup & calibration** panel. Per-input profiles persist
+locally across restarts. See [CAMERA_SETUP.md](CAMERA_SETUP.md) for the workflow.
+
 The default points are approximate alignment of the existing 1280×720 Gazebo
 preview, not measured physical-camera calibration. For a new camera:
 
@@ -400,7 +410,8 @@ completed verification summary and any remaining limits.
   laps; a production system needs a defined missing-car/reacquisition policy.
 - One planar homography and approximate preview calibration do not compensate
   bridge height, lens distortion or changing camera placement.
-- Simulation Camera draws upright tags for a detector preview. Its visual
+- Simulation Camera draws upright tags for a detector preview. The separate
+  Synthetic camera source actually uses detected image positions as race input. Its visual
   orientation is synthetic; real marker headings are calculated from corners.
 - Gazebo mesh collision remains intentionally absent; car physics would need
   separate collision geometry. The previous zip archive is unchanged and does

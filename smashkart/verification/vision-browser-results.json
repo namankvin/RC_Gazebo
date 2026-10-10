@@ -1,0 +1,72 @@
+{
+  "passed": true,
+  "url": "http://127.0.0.1:8010",
+  "checks": [
+    "synthetic frames through ArUco/homography",
+    "four-point browser calibration",
+    "saved calibration",
+    "known-point mapping",
+    "live raw telemetry",
+    "save blocked while racing",
+    "camera overlay",
+    "refresh preserves calibration",
+    "mobile layout"
+  ],
+  "sample": {
+    "source": "vision_demo",
+    "connected": true,
+    "error": null,
+    "telemetry": {
+      "timestamp": 0.9456092920008814,
+      "cars": [
+        {
+          "id": 3,
+          "x": 0.6198134422302246,
+          "y": 0.9553787112236023,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 2,
+          "x": 0.7640644907951355,
+          "y": 0.6658569574356079,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 4,
+          "x": 0.21502737700939178,
+          "y": 0.0650993213057518,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 1,
+          "x": 0.819998562335968,
+          "y": 0.03976617008447647,
+          "heading": 0,
+          "visible": true
+        }
+      ]
+    },
+    "diagnostics": {
+      "frame_size": [
+        1280,
+        720
+      ],
+      "detected_ids": [
+        3,
+        2,
+        4,
+        1
+      ],
+      "unknown_ids": [],
+      "duplicate_ids": [],
+      "mapped_cars": 4,
+      "processing_ms": 3.78
+    },
+    "calibration_saved": true,
+    "synthetic": true
+  },
+  "errors": []
+}

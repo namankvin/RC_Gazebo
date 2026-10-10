@@ -26,6 +26,7 @@ class VideoInput(TelemetryInput):
             self.error = 'Video ended. Reset to replay.'
             return Telemetry(race_time)
         result = self.tracker.process(frame, race_time)
+        self.connected, self.error = True, self.tracker.diagnostics.get('calibration_error')
         self.frame_jpeg, self.detections = self.tracker.frame_jpeg, self.tracker.detections
         return result
 
