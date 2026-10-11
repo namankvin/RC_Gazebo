@@ -8,8 +8,8 @@ The completed camera/calibration/integration workflow is documented in
 [CAMERA_SETUP.md](CAMERA_SETUP.md), including the image-based **Synthetic camera
 (ArUco)** source, browser calibration, reproducible video fixtures, and Vedant's
 processor handoff. The updated assignment adds fixed map/mask/centerline assets, checkpoint laps and
-leaderboard output: see [TRACK_WORKFLOW.md](TRACK_WORKFLOW.md). Nearest-point/
-progress/jump work can integrate through the existing projection boundary.
+leaderboard output: see [TRACK_WORKFLOW.md](TRACK_WORKFLOW.md). Projection, jump validation and marker recovery are now hardened and tested.
+See [COMPLETION.md](COMPLETION.md) for the complete workflow and native moving-tag Gazebo demo.
 
 ## Run tomorrow's demonstration
 
@@ -436,3 +436,6 @@ same engine, so the dashboard and timing logic stay in place.”
 - [Gazebo Transport 13 Python subscriptions](https://gazebosim.org/api/transport/13/python.html)
 - [Gazebo transport environment variables](https://gazebosim.org/api/transport/13/envvars.html)
 - [OpenCV ArUco detector](https://docs.opencv.org/4.13.0/d2/d1a/classcv_1_1aruco_1_1ArucoDetector.html)
+
+[Complete software and moving-tag Gazebo guide](smashkart/COMPLETION.md) includes
+tracking safety fixes, reproducible verification and physical-test requirements.

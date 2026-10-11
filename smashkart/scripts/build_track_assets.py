@@ -6,6 +6,7 @@ a dark background; --threshold controls segmentation. Output is reviewed before
 deployment, never extracted automatically from a live camera.
 """
 import argparse
+import csv
 import json
 from pathlib import Path
 import cv2
@@ -66,4 +67,10 @@ args.output.mkdir(parents=True, exist_ok=True)
 for name, data in [('map.png',image),('mask.png',mask),('centerline.png',overlay)]:
     if not cv2.imwrite(str(args.output/name),data): raise RuntimeError(f'Cannot write {name}')
 (args.output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+with (args.output/'centerline_coordinates.csv').open('w',newline='') as stream:
+    writer = csv.writer(stream)
+    writer.writerow(['index','x_normalized','y_normalized','pixel_x','pixel_y','distance_m','progress'])
+    for point in manifest['centreline']:
+        writer.writerow([point['index'],point['x'],point['y'],round(point['x']*(width-1),3),
+            round(point['y']*(height-1),3),point['distance_m'],point['progress']])
 print(f'Wrote fixed map, binary mask, red centerline and ordered checkpoints to {args.output}')

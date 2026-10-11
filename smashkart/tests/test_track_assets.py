@@ -1,4 +1,6 @@
 import cv2
+import csv
+import io
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -80,6 +82,10 @@ def test_asset_and_compact_leaderboard_endpoints():
             response=client.get(url)
             assert response.status_code==200
             if filename.endswith('.png'): assert response.content.startswith(b'\x89PNG')
+            if filename.endswith('.csv'):
+                coordinates = list(csv.DictReader(io.StringIO(response.text)))
+                assert len(coordinates) == len(PATH.points)
+                assert float(coordinates[0]['progress']) == 0
         assert client.get('/api/track/assets/not-a-file').status_code==404
         rows=client.get('/api/leaderboard').json()['cars']
         assert len(rows)==4

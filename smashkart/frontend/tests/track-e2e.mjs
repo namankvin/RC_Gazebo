@@ -16,7 +16,7 @@ try {
    assert.equal(await preview.isVisible(),true)
  }
  assert.ok(await page.getByText(/Sample map from the Gazebo circuit/).isVisible())
- assert.equal(await page.locator('.track-assets a').count(),4)
+ assert.equal(await page.locator('.track-assets a').count(),5)
  await page.screenshot({path:'../verification/track-assets-desktop.png',fullPage:true})
  const leaderboard=await page.evaluate(async()=> (await fetch('/api/leaderboard')).json())
  assert.equal(leaderboard.cars.length,4)

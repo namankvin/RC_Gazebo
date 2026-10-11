@@ -1,5 +1,33 @@
 # Verification
 
+## Completion and tracking safety — 11 October 2026
+
+- **46 Python tests passed**, covering mask/geometry, ArUco/calibration, APIs,
+  lap/checkpoint sequencing, timing and ranking, impossible jumps, invalid or
+  duplicate timestamps, off-track recovery and disappearance across the finish.
+  Evidence: `completion-python-tests.txt`.
+- TypeScript typecheck and production build passed: `completion-build.txt`.
+- Dashboard, track assets, calibration and video browser suites passed. The
+  dashboard requires at least two validated laps for every simulated car.
+  Existing browser JSON reports and desktop/mobile screenshots were refreshed.
+- A **65-second native Gazebo run** rendered four moving ArUco-tagged models.
+  All four were detected moving and each completed at least one validated lap
+  through camera detection and race processing. Evidence:
+  `completion-gazebo.txt`, `gazebo-race-results.json`, `gazebo-race-camera.jpg`.
+- The native browser test passed calibration import, connection, four actual
+  moving detections, advancing race time, camera display and pause, with no page
+  errors: `native-browser-results.json`, `native-race-browser.png`.
+- Fixed the review findings from Vedant's commit `b075b13`: a constrained
+  projection could disguise impossible speed, and rejected observations could
+  clear tracking-loss recovery and count an unseen lap. Recovery now resets
+  checkpoint/timing credit and requires safe reacquisition. A partial first
+  circuit cannot earn a lap. CSV centerline coordinates are served by the API.
+- Native Gazebo motion is kinematic, not vehicle physics. Physical camera/track
+  calibration, road width and raised-crossing height effects remain field work.
+  See `../COMPLETION.md` for startup commands and the exact tested scope.
+
+Earlier sections record historical verification and scope at their stated dates.
+
 ## Updated track assignment — 10 October 2026
 
 - **26 Python tests passed**, including fixed asset/mask integrity, ordered

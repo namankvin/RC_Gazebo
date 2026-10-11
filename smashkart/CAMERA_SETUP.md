@@ -5,8 +5,8 @@ centres, camera-to-map calibration, diagnostics, and the backend/browser
 handoff. The updated assignment also includes fixed map/mask/red-centerline
 assets, checkpoint/finish lap validation and leaderboard output, now implemented
 in [TRACK_WORKFLOW.md](TRACK_WORKFLOW.md). That assignment supersedes the earlier
-split. Existing projection/continuity supplies progress until Vedant's
-nearest-point/progress/jump implementation is integrated.
+split. Vedant's projection/progress/jump improvements and follow-up safety fixes
+are integrated. See [COMPLETION.md](COMPLETION.md) for the final workflow.
 
 ## Demonstrate without hardware
 

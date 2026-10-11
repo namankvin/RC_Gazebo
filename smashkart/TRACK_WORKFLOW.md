@@ -3,9 +3,9 @@
 This is Naman's updated scope, superseding the earlier division of work. ArUco
 detection and calibration are already implemented; this update adds fixed map
 assets, mask enforcement, finish/checkpoint lap validation and explicit leaderboard
-output. The existing projection/continuity code still supplies progress; Vedant's
-nearest-point/progress/jump work can replace `TrackPath.project` while retaining
-the map, lap and leaderboard code. No claim is made about his implementation.
+output. The projection/continuity code supplies progress. Vedant's pushed improvements
+and subsequent safety fixes are integrated; see [COMPLETION.md](COMPLETION.md)
+for recovery, timestamp and speed rules and the native moving-tag Gazebo demo.
 
 ## Show the completed workflow
 

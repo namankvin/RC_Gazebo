@@ -48,7 +48,7 @@ class TrackPath:
         heading = math.degrees(math.atan2(self.vectors[i, 1], self.vectors[i, 0]))
         return float(point[0]), float(point[1]), heading
 
-    def project(self, x, y, previous=None, max_delta=0.12):
+    def project(self, x, y, previous=None, max_delta=0.12, match_tolerance_m=0.03):
         offset = (np.array([x, y]) - self.starts) * self.dimensions
         f = np.clip(np.sum(offset * self.metric_vectors, axis=1) / self.lengths ** 2, 0, 1)
         projected = self.starts + f[:, None] * self.vectors
@@ -57,12 +57,15 @@ class TrackPath:
         if previous is not None:
             delta = (progress - previous + 0.5) % 1 - 0.5
             # Continuity disambiguates the two branches at the elevated crossover.
-            valid = (delta >= -0.025) & (delta <= max_delta)
-            distances = np.where(valid, distances + np.abs(delta) * 0.02, np.inf)
+            # Continuity may select an equally plausible crossover branch, but
+            # must never turn an impossible observation into a worse valid match.
+            valid = ((delta >= -1e-9) & (delta <= max_delta + 1e-9)
+                     & (distances <= distances.min() + match_tolerance_m))
+            distances = np.where(valid, distances, np.inf)
             i = int(np.argmin(distances))
             return float(progress[i] % 1), float(distances[i]), False
         i = int(np.argmin(distances))
-        return float(progress[i] % 1), float(distances[i]), self._ambiguous_branches(progress, distances, i)
+        return float(progress[i] % 1), float(distances[i]), self._ambiguous_branches(progress, distances, i, margin_m=match_tolerance_m)
 
     def _ambiguous_branches(self, progress, distances, nearest, spread=0.15, margin_m=0.35):
         """True when another, far-apart route branch is almost as close as the nearest."""

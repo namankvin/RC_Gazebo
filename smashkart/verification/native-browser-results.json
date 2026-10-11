@@ -1,0 +1,74 @@
+{
+  "passed": true,
+  "checks": [
+    "native Gazebo stream",
+    "virtual-plane calibration import",
+    "four actual tag detections",
+    "all four tags move",
+    "race clock advances",
+    "camera in browser"
+  ],
+  "moving": [
+    2,
+    4,
+    3,
+    1
+  ],
+  "sample": {
+    "source": "gazebo",
+    "connected": true,
+    "error": null,
+    "telemetry": {
+      "timestamp": 3.0499362080008723,
+      "cars": [
+        {
+          "id": 2,
+          "x": 0.9512965679168701,
+          "y": 0.815999448299408,
+          "heading": -1.8919579982757568,
+          "visible": true
+        },
+        {
+          "id": 4,
+          "x": 0.03580924868583679,
+          "y": 0.27370885014533997,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 3,
+          "x": 0.4742116332054138,
+          "y": 0.5759691596031189,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 1,
+          "x": 0.7605286836624146,
+          "y": 0.4159489870071411,
+          "heading": 0,
+          "visible": true
+        }
+      ]
+    },
+    "diagnostics": {
+      "frame_size": [
+        1280,
+        720
+      ],
+      "detected_ids": [
+        2,
+        4,
+        3,
+        1
+      ],
+      "unknown_ids": [],
+      "duplicate_ids": [],
+      "mapped_cars": 4,
+      "processing_ms": 4.21
+    },
+    "calibration_saved": true,
+    "synthetic": false
+  },
+  "errors": []
+}

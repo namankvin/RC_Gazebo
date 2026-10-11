@@ -45,7 +45,11 @@ cd ~/RC_Gazebo
 ./scripts/run_gui.sh
 ```
 
-Launchers use local transport and the shared `smashkart` partition. Choose **Gazebo camera** in the dashboard and open **Camera** for the actual overhead image. The Gazebo world currently contains the static track; moving race cars are provided by simulation mode.
+Launchers use local transport and the shared `smashkart` partition. Choose **Gazebo camera** in the dashboard and open **Camera** for the actual overhead image. This original world contains the static track.
+
+The [completed workflow](smashkart/COMPLETION.md) includes a separate native
+Gazebo demo with four moving ArUco-tagged models, browser calibration and live
+race processing. Its motion is scripted; vehicle physics is not simulated.
 
 The footprint is independently verified as **22 × 18 ft**, with the downward camera **12 ft above the ground**. See [Gazebo details](GAZEBO.md) and [verification evidence](smashkart/verification/RESULTS.md).
 

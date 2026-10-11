@@ -174,13 +174,13 @@ def test_reacquisition_does_not_teleport_leaderboard():
     engine = RaceEngine(CARS[:2], path)
     engine.update(Telemetry(0, [
         Position(1, *path.point_at(0.10)[:2]),
-        Position(2, *path.point_at(0.50)[:2]),
+        Position(2, *path.point_at(0.40)[:2]),
     ]))
     assert engine.snapshot()[0]['id'] == 2
-    engine.update(Telemetry(2.0, [Position(2, *path.point_at(0.50)[:2])]))
+    engine.update(Telemetry(2.0, [Position(2, *path.point_at(0.40)[:2])]))
     engine.update(Telemetry(2.1, [
         Position(1, *path.point_at(0.80)[:2]),
-        Position(2, *path.point_at(0.50)[:2]),
+        Position(2, *path.point_at(0.40)[:2]),
     ]))
     rows = {car['id']: car for car in engine.snapshot()}
     assert rows[1]['progress'] == pytest.approx(0.10, abs=1e-3)
@@ -197,7 +197,7 @@ def test_off_track_return_far_away_does_not_jump():
     engine.update(Telemetry(0.10, [Position(1, *path.point_at(0.70)[:2])]))
     state = engine.snapshot()[0]
     assert state['progress'] == pytest.approx(0.10, abs=1e-3)
-    assert state['status'] == 'REJECTED_JUMP'
+    assert state['status'] == 'REACQUIRING'
 
 
 def _stacked_crossover_point(path):

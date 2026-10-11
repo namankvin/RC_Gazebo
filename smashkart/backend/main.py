@@ -205,13 +205,13 @@ async def cars():
 async def track():
     return dict(TRACK, centreline=PATH.points.tolist(), length_m=PATH.length,
         finish_line=PATH.finish_line, assets={name: f'/api/track/assets/{name}' for name in
-        ('map.png', 'mask.png', 'centerline.png', 'manifest.json')} if PATH.assets else {},
+        ('map.png', 'mask.png', 'centerline.png', 'manifest.json', 'centerline_coordinates.csv')} if PATH.assets else {},
         map_sample=PATH.asset_manifest.get('sample', True) if PATH.asset_manifest else True)
 
 
 @app.get('/api/track/assets/{name}')
 async def track_asset(name: str):
-    if not PATH.assets or name not in ('map.png', 'mask.png', 'centerline.png', 'manifest.json'):
+    if not PATH.assets or name not in ('map.png', 'mask.png', 'centerline.png', 'manifest.json', 'centerline_coordinates.csv'):
         raise HTTPException(404, 'Unknown track asset.')
     return FileResponse(PATH.assets.directory / name)
 
