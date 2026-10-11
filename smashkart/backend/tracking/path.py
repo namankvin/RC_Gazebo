@@ -59,5 +59,19 @@ class TrackPath:
             # Continuity disambiguates the two branches at the elevated crossover.
             valid = (delta >= -0.025) & (delta <= max_delta)
             distances = np.where(valid, distances + np.abs(delta) * 0.02, np.inf)
+            i = int(np.argmin(distances))
+            return float(progress[i] % 1), float(distances[i]), False
         i = int(np.argmin(distances))
-        return float(progress[i] % 1), float(distances[i])
+        return float(progress[i] % 1), float(distances[i]), self._ambiguous_branches(progress, distances, i)
+
+    def _ambiguous_branches(self, progress, distances, nearest, spread=0.15, margin_m=0.35):
+        """True when another, far-apart route branch is almost as close as the nearest."""
+        min_d = float(distances[nearest])
+        if min_d > 0.55:
+            return False
+        close = distances <= min(0.55, min_d + margin_m)
+        if not np.any(close):
+            return False
+        nearest_progress = progress[nearest]
+        wrapped = (progress[close] - nearest_progress + 0.5) % 1 - 0.5
+        return bool(np.any(np.abs(wrapped) > spread))

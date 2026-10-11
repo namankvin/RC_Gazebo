@@ -139,8 +139,92 @@ def test_reacquisition_does_not_invent_a_lap_or_best_time():
     engine.update(Telemetry(3,[Position(1,*path.point_at(.3)[:2])]))
     state=engine.snapshot()[0]
     assert state['visible'] and state['lap']==0 and state['best_lap_ms'] is None
+    assert state['progress'] == pytest.approx(.9, abs=1e-3)
+    assert state['status'] == 'REACQUIRING'
     for i in range(1,401):
         t=3+i*.05
-        engine.update(Telemetry(t,[Position(1,*path.point_at(.3+i*.05/20)[:2])]))
+        engine.update(Telemetry(t,[Position(1,*path.point_at(.9+i*.05/20)[:2])]))
     # A partial lap after lost observations cannot become a personal best.
     assert engine.snapshot()[0]['best_lap_ms'] is None
+
+
+def test_impossible_speed_is_rejected():
+    path = TrackPath(TRACK)
+    engine = RaceEngine(CARS[:1], path)
+    engine.update(Telemetry(0, [Position(1, *path.point_at(0.10)[:2])]))
+    engine.update(Telemetry(0.001, [Position(1, *path.point_at(0.11)[:2])]))
+    state = engine.snapshot()[0]
+    assert state['status'] == 'REJECTED_JUMP'
+    assert state['progress'] == pytest.approx(0.10, abs=1e-3)
+    assert state['speed_mps'] < 20
+
+
+def test_duplicate_timestamp_does_not_advance():
+    path = TrackPath(TRACK)
+    engine = RaceEngine(CARS[:1], path)
+    engine.update(Telemetry(1.0, [Position(1, *path.point_at(0.10)[:2])]))
+    engine.update(Telemetry(1.0, [Position(1, *path.point_at(0.20)[:2])]))
+    state = engine.snapshot()[0]
+    assert state['status'] == 'DUPLICATE_TIMESTAMP'
+    assert state['progress'] == pytest.approx(0.10, abs=1e-3)
+
+
+def test_reacquisition_does_not_teleport_leaderboard():
+    path = TrackPath(TRACK)
+    engine = RaceEngine(CARS[:2], path)
+    engine.update(Telemetry(0, [
+        Position(1, *path.point_at(0.10)[:2]),
+        Position(2, *path.point_at(0.50)[:2]),
+    ]))
+    assert engine.snapshot()[0]['id'] == 2
+    engine.update(Telemetry(2.0, [Position(2, *path.point_at(0.50)[:2])]))
+    engine.update(Telemetry(2.1, [
+        Position(1, *path.point_at(0.80)[:2]),
+        Position(2, *path.point_at(0.50)[:2]),
+    ]))
+    rows = {car['id']: car for car in engine.snapshot()}
+    assert rows[1]['progress'] == pytest.approx(0.10, abs=1e-3)
+    assert rows[1]['lap'] == 0
+    assert rows[1]['status'] == 'REACQUIRING'
+    assert rows[1]['position'] == 2
+
+
+def test_off_track_return_far_away_does_not_jump():
+    path = TrackPath(TRACK)
+    engine = RaceEngine(CARS[:1], path)
+    engine.update(Telemetry(0, [Position(1, *path.point_at(0.10)[:2])]))
+    engine.update(Telemetry(0.05, [Position(1, 0, 0)]))
+    engine.update(Telemetry(0.10, [Position(1, *path.point_at(0.70)[:2])]))
+    state = engine.snapshot()[0]
+    assert state['progress'] == pytest.approx(0.10, abs=1e-3)
+    assert state['status'] == 'REJECTED_JUMP'
+
+
+def _stacked_crossover_point(path):
+    points, dims = path.points, path.dimensions
+    best, best_d = None, 1e9
+    for i, point in enumerate(points):
+        along = path.cumulative[i]
+        for j in range(i + 10, len(points)):
+            if abs((path.cumulative[j] - along + 0.5) % 1 - 0.5) < 0.15:
+                continue
+            distance = float(np.linalg.norm((point - points[j]) * dims))
+            if distance < best_d:
+                best_d = distance
+                best = ((float(point[0]) + float(points[j][0])) / 2,
+                        (float(point[1]) + float(points[j][1])) / 2, distance)
+    return best
+
+
+def test_crossover_first_fix_is_withheld_when_ambiguous():
+    path = TrackPath(TRACK)
+    found = _stacked_crossover_point(path)
+    assert found is not None and found[2] < 0.5
+    progress, distance, ambiguous = path.project(found[0], found[1])
+    assert ambiguous
+    engine = RaceEngine(CARS[:1], path)
+    engine.update(Telemetry(0, [Position(1, found[0], found[1])]))
+    state = engine.snapshot()[0]
+    assert state['status'] == 'AMBIGUOUS'
+    assert state['progress'] == 0.0
+    assert state['position'] == 1

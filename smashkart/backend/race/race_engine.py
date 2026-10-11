@@ -5,11 +5,19 @@ from .lap_detector import LapDetector
 
 class RaceEngine:
     CHECKPOINTS = 40
+    MAX_SPEED_MPS = 8.0
+    MAX_PROGRESS_JUMP = 0.12
 
-    def __init__(self, cars, path):
+    def __init__(self, cars, path, max_speed_mps=None):
         self.path = path
         self.config = cars
+        self.max_speed_mps = self.MAX_SPEED_MPS if max_speed_mps is None else max_speed_mps
         self.reset()
+
+    def max_delta(self, elapsed):
+        if elapsed <= 0:
+            return 0.0
+        return min(self.MAX_PROGRESS_JUMP, self.max_speed_mps * elapsed / self.path.length)
 
     def reset(self):
         self.race_time = 0.0
@@ -32,29 +40,56 @@ class RaceEngine:
                     heading=car.heading, last_seen=telemetry.timestamp, speed_mps=0.0)
                 continue
             detector = state['detector']
-            elapsed = telemetry.timestamp - state['last_update']
-            reacquiring = state['last_seen'] is not None and telemetry.timestamp - state['last_seen'] > 1.0
-            # Never bridge a long loss of visibility into invented laps.
-            max_delta = min(0.12, max(0.02, elapsed * 8 / self.path.length))
-            p, off_track = self.path.project(car.x, car.y,
-                detector.progress if detector and not reacquiring else None, max_delta)
-            if off_track > 0.55:
-                state.update(visible=True, status='REJECTED_JUMP', last_seen=telemetry.timestamp, speed_mps=0.0)
+            acquired = detector is not None
+            elapsed = telemetry.timestamp - state['last_update'] if acquired else 0.0
+            if acquired and elapsed <= 0:
+                state.update(visible=True, status='DUPLICATE_TIMESTAMP',
+                    last_seen=telemetry.timestamp, speed_mps=0.0)
                 continue
+            lost = state['last_seen'] is not None and telemetry.timestamp - state['last_seen'] > 1.0
+            previous = detector.progress if acquired else None
+            max_delta = self.max_delta(elapsed) if acquired else self.MAX_PROGRESS_JUMP
+            p, off_track, ambiguous = self.path.project(car.x, car.y, previous, max_delta)
+            if previous is None and ambiguous:
+                state.update(visible=True, status='AMBIGUOUS', last_seen=telemetry.timestamp, speed_mps=0.0)
+                continue
+            if off_track > 0.55:
+                state.update(visible=True, status='REACQUIRING' if lost else 'REJECTED_JUMP',
+                    last_seen=telemetry.timestamp, speed_mps=0.0)
+                continue
+            if previous is not None:
+                jump = (p - previous + 0.5) % 1 - 0.5
+                if jump < 0 or jump > max_delta:
+                    state.update(visible=True, status='REACQUIRING' if lost else 'REJECTED_JUMP',
+                        last_seen=telemetry.timestamp, speed_mps=0.0)
+                    continue
             old_distance = state['distance']
             old_time = state['last_update']
-            if detector is None or reacquiring:
+            if detector is None:
                 state['detector'] = detector = LapDetector(p)
-                # Re-anchor after signal loss without inventing unobserved finish crossings.
-                state['distance'] = math.floor(old_distance) + p if reacquiring else p
+                state['distance'] = p
                 state['lap_start'] = telemetry.timestamp
-                state['timing_valid'] = not reacquiring and p <= 0.025
+                state['timing_valid'] = p <= 0.025
                 state['checkpoints'].clear()
                 state['checkpoints'][math.floor(state['distance'] * self.CHECKPOINTS)] = telemetry.timestamp
             else:
                 previous_progress = detector.progress
                 delta, lap = detector.advance(p, self.path.crosses_finish(
-                    state['accepted_xy'], (car.x, car.y)))
+                    state['accepted_xy'], (car.x, car.y)), max_delta)
+                if lost:
+                    # Consistent with last progress, but do not invent unseen crossings.
+                    state['timing_valid'] = False
+                    state['lap_start'] = telemetry.timestamp
+                    state['distance'] = state['lap'] + detector.progress
+                    state['checkpoints'].clear()
+                    state['checkpoints'][math.floor(state['distance'] * self.CHECKPOINTS)] = telemetry.timestamp
+                    if elapsed > 0:
+                        state['speed_mps'] = delta * self.path.length / elapsed
+                    state.update(x=car.x, y=car.y, heading=car.heading, progress=detector.progress,
+                        accepted_xy=(car.x, car.y), visible=True, status='RACING',
+                        last_seen=telemetry.timestamp, last_update=telemetry.timestamp,
+                        total_time=telemetry.timestamp)
+                    continue
                 new_distance = old_distance + delta
                 # Interpolate each checkpoint crossing between consecutive observations.
                 for checkpoint in range(math.floor(old_distance * self.CHECKPOINTS + 1e-8) + 1,
