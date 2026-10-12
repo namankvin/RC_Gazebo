@@ -1,5 +1,24 @@
 # Verification
 
+## Repeatable live simulation — 12 October 2026
+
+- Added and ran `scripts/run_simulation.sh`: native ARM Node selection, frontend
+  build, isolated transport, native world, generated calibration, four detected
+  tags, automatic race start and a camera-view URL. The generated calibration
+  does not replace saved local input profiles.
+- **46 Python tests passed again**: `simulation-python-tests.txt`.
+- New live browser verification passed on the one-command launcher. Every car
+  earned a validated lap with positive last/best timing; ranking, four moving
+  detections, pause/resume, reset and tracking after reset passed. No page errors.
+  Evidence: `simulation-live-results.json`, `simulation-camera-laps.png`,
+  `simulation-map-laps.png`. This run reached all four validated laps in about
+  44 seconds. Reproduce with `npm run test:simulation`.
+- Stopping the launcher shut down its own backend, pose driver and native world.
+  Restart succeeded; the optional native GUI process was also launched. A second
+  launcher safely rejected the occupied port: `simulation-port-conflict.txt`.
+- See `../SIMULATION.md` for the single-command walkthrough. Motion is kinematic;
+  real vehicle physics and physical-camera measurements remain outside the demo.
+
 ## Completion and tracking safety — 11 October 2026
 
 - **46 Python tests passed**, covering mask/geometry, ArUco/calibration, APIs,

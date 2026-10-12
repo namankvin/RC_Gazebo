@@ -53,6 +53,11 @@ documents the values; the launchers do not automatically source a `.env` file.
 
 ## Native moving-car Gazebo demonstration
 
+**One-command launch:** `./scripts/run_simulation.sh` starts the website and
+Gazebo, loads virtual calibration and opens a running camera race. See
+[SIMULATION.md](SIMULATION.md) for the walkthrough. The two-terminal procedure
+below remains available for manual setup.
+
 The existing static world remains available. The new demo creates four kinematic
 models carrying actual black/white `DICT_4X4_50` tags and moves them through native
 Gazebo pose services. The Gazebo sensor renders the scene; the application receives

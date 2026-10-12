@@ -1,5 +1,9 @@
 # SmashKart Live Tracker
 
+**Watch the complete native camera simulation:** run `./scripts/run_simulation.sh`.
+It opens a calibrated Gazebo race automatically. See [SIMULATION.md](SIMULATION.md)
+for controls, optional 3D view and verification.
+
 A working local race-control prototype for the existing RC_Gazebo circuit. Four
 deterministic simulated karts feed the same position interface used by Gazebo,
 video and physical-camera inputs. All leaderboard values come from the backend.

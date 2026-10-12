@@ -1,0 +1,262 @@
+{
+  "passed": true,
+  "checks": [
+    "one-command launch",
+    "automatic virtual calibration",
+    "camera opens by URL",
+    "four actual moving tags",
+    "every car earns validated lap and timing",
+    "leaderboard order",
+    "pause freezes clock",
+    "resume advances clock",
+    "reset clears laps and restarts tracking"
+  ],
+  "laps": {
+    "type": "race_state",
+    "timestamp": 1791799457.52335,
+    "sequence": 1698,
+    "race_time": 44.3535435829981,
+    "status": "running",
+    "source": "gazebo",
+    "source_connected": true,
+    "source_error": null,
+    "speed_multiplier": 1,
+    "cars": [
+      {
+        "id": 1,
+        "aruco_id": 1,
+        "name": "Kart 1",
+        "short_name": "K01",
+        "color": "#c4f65a",
+        "x": 0.28906431794166565,
+        "y": 0.7828639149665833,
+        "heading": 0,
+        "progress": 0.8418454224950863,
+        "lap": 1,
+        "visible": true,
+        "status": "RACING",
+        "speed_mps": 2.8605003696950275,
+        "last_lap_ms": 21763.96069045374,
+        "best_lap_ms": 21763.96069045374,
+        "current_lap_ms": 22437.136333284456,
+        "total_time": 44.252655375006725,
+        "position": 1,
+        "total_progress": 1.8418454224950862,
+        "gap_to_leader_ms": 0,
+        "gap_laps": 0,
+        "gap_estimated": false,
+        "gap_to_ahead_ms": 0,
+        "gap_to_ahead_laps": 0,
+        "ahead_gap_estimated": false
+      },
+      {
+        "id": 4,
+        "aruco_id": 4,
+        "name": "Kart 4",
+        "short_name": "K04",
+        "color": "#bb98ff",
+        "x": 0.8709558844566345,
+        "y": 0.685882031917572,
+        "heading": 0,
+        "progress": 0.25198059025793534,
+        "lap": 1,
+        "visible": true,
+        "status": "RACING",
+        "speed_mps": 2.255220962090794,
+        "last_lap_ms": 24168.951513910364,
+        "best_lap_ms": 24168.951513910364,
+        "current_lap_ms": 7654.254490285382,
+        "total_time": 44.252655375006725,
+        "position": 2,
+        "total_progress": 1.2519805902579353,
+        "gap_to_leader_ms": 15997.845840272315,
+        "gap_laps": 0,
+        "gap_estimated": false,
+        "gap_to_ahead_ms": 15997.845840272315,
+        "gap_to_ahead_laps": 0,
+        "ahead_gap_estimated": false
+      },
+      {
+        "id": 3,
+        "aruco_id": 3,
+        "name": "Kart 3",
+        "short_name": "K03",
+        "color": "#ff9475",
+        "x": 0.8246690034866333,
+        "y": 0.39331987500190735,
+        "heading": 0,
+        "progress": 0.11372677321845275,
+        "lap": 1,
+        "visible": true,
+        "status": "RACING",
+        "speed_mps": 2.6640969169028503,
+        "last_lap_ms": 22998.782042921917,
+        "best_lap_ms": 22998.782042921917,
+        "current_lap_ms": 2947.451585590947,
+        "total_time": 44.252655375006725,
+        "position": 3,
+        "total_progress": 1.1137267732184528,
+        "gap_to_leader_ms": 19676.396354090706,
+        "gap_laps": 0,
+        "gap_estimated": false,
+        "gap_to_ahead_ms": 4323.189565952766,
+        "gap_to_ahead_laps": 0,
+        "ahead_gap_estimated": false
+      },
+      {
+        "id": 2,
+        "aruco_id": 2,
+        "name": "Kart 2",
+        "short_name": "K02",
+        "color": "#6cbdff",
+        "x": 0.6190232634544373,
+        "y": 0.037719499319791794,
+        "heading": 0,
+        "progress": 0.0002730075714023622,
+        "lap": 1,
+        "visible": true,
+        "status": "RACING",
+        "speed_mps": 3.3151750135051223,
+        "last_lap_ms": 24254.08971944795,
+        "best_lap_ms": 24254.08971944795,
+        "current_lap_ms": 54.03863005498266,
+        "total_time": 44.252655375006725,
+        "position": 4,
+        "total_progress": 1.0002730075714024,
+        "gap_to_leader_ms": 22383.097703229472,
+        "gap_laps": 0,
+        "gap_estimated": false,
+        "gap_to_ahead_ms": 2893.4129555359646,
+        "gap_to_ahead_laps": 0,
+        "ahead_gap_estimated": false
+      }
+    ],
+    "detections": [
+      {
+        "marker_id": 3,
+        "pixel_x": 885.5,
+        "pixel_y": 294,
+        "heading": 0,
+        "corners": [
+          [
+            867,
+            276
+          ],
+          [
+            903,
+            276
+          ],
+          [
+            904,
+            312
+          ],
+          [
+            868,
+            312
+          ]
+        ]
+      },
+      {
+        "marker_id": 2,
+        "pixel_x": 730,
+        "pixel_y": 74,
+        "heading": 0,
+        "corners": [
+          [
+            712,
+            56
+          ],
+          [
+            748,
+            56
+          ],
+          [
+            748,
+            92
+          ],
+          [
+            712,
+            92
+          ]
+        ]
+      },
+      {
+        "marker_id": 1,
+        "pixel_x": 480.5,
+        "pixel_y": 535,
+        "heading": 0,
+        "corners": [
+          [
+            462,
+            517
+          ],
+          [
+            499,
+            517
+          ],
+          [
+            499,
+            553
+          ],
+          [
+            462,
+            553
+          ]
+        ]
+      },
+      {
+        "marker_id": 4,
+        "pixel_x": 920.5,
+        "pixel_y": 475,
+        "heading": 0,
+        "corners": [
+          [
+            902,
+            457
+          ],
+          [
+            939,
+            457
+          ],
+          [
+            939,
+            493
+          ],
+          [
+            902,
+            493
+          ]
+        ]
+      }
+    ],
+    "track_length_m": 33.956894588434224,
+    "vision": {
+      "source": "gazebo",
+      "connected": true,
+      "error": null,
+      "telemetry": {
+        "timestamp": 44.30389762499544,
+        "cars": []
+      },
+      "diagnostics": {
+        "frame_size": [
+          1280,
+          720
+        ],
+        "detected_ids": [
+          3,
+          2,
+          1,
+          4
+        ],
+        "unknown_ids": [],
+        "duplicate_ids": [],
+        "mapped_cars": 4,
+        "processing_ms": 6.37
+      },
+      "calibration_saved": true,
+      "synthetic": false
+    }
+  },
+  "errors": []
+}

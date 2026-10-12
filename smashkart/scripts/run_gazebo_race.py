@@ -4,6 +4,7 @@ import json
 import math
 import multiprocessing
 import os
+import signal
 from pathlib import Path
 import subprocess
 import time
@@ -50,6 +51,20 @@ def build_world(cars, output):
 TAG_HEIGHT = .4  # All tags on one known plane above the raised crossover.
 
 
+def prepare_demo(cars, path):
+    generated = ROOT/'data/generated/gazebo-race'
+    generated.mkdir(parents=True, exist_ok=True)
+    build_world(cars, generated/'world.sdf')
+    # Virtual pinhole calibration at the tag plane; not physical calibration.
+    focal = 1280/(2*math.tan(2.1/2))
+    scale = focal/(3.6576-TAG_HEIGHT-.002)
+    left, top = 640-path.dimensions[0]*scale/2, 360-path.dimensions[1]*scale/2
+    calibration = dict(camera_points=[[left,top],[1280-left,top],[1280-left,720-top],[left,720-top]],
+        track_points=[[0,0],[1,0],[1,1],[0,1]],frame_size=[1280,720])
+    (generated/'calibration.json').write_text(json.dumps(calibration,indent=2)+'\n')
+    return generated, calibration
+
+
 def pose_worker(commands, replies, partition):
     # Separate process: synchronous native requests must not block Python camera
     # callbacks on the same transport dispatch thread/GIL.
@@ -88,15 +103,7 @@ def main():
     from backend.inputs.gazebo_input import GazeboInput
     from backend.inputs.vision_demo import VisionDemoInput
     from backend.race.race_engine import RaceEngine
-    generated = ROOT/'data/generated/gazebo-race'; generated.mkdir(parents=True,exist_ok=True)
-    build_world(CARS, generated/'world.sdf')
-    # Exact virtual pinhole calibration at the known tag plane, not physical calibration.
-    focal = 1280/(2*math.tan(2.1/2))
-    scale = focal/(3.6576-TAG_HEIGHT-.002)
-    left, top = 640-PATH.dimensions[0]*scale/2, 360-PATH.dimensions[1]*scale/2
-    calibration = dict(camera_points=[[left,top],[1280-left,top],[1280-left,720-top],[left,720-top]],
-        track_points=[[0,0],[1,0],[1,1],[0,1]],frame_size=[1280,720])
-    (generated/'calibration.json').write_text(json.dumps(calibration,indent=2)+'\n')
+    generated, calibration = prepare_demo(CARS, PATH)
     source = GazeboInput(CARS,calibration)
     context = multiprocessing.get_context('spawn')
     commands, replies = context.Queue(), context.Queue()
@@ -149,13 +156,14 @@ def main():
                     if car.id in first_positions and math.hypot(car.x-first_positions[car.id][0],car.y-first_positions[car.id][1])>.05:
                         moving.add(car.id)
                     first_positions.setdefault(car.id,(car.x,car.y))
-                (ROOT/'verification/gazebo-race-camera.jpg').write_bytes(source.frame_jpeg)
+                camera_output = generated/'camera.jpg' if args.backend else ROOT/'verification/gazebo-race-camera.jpg'
+                camera_output.write_bytes(source.frame_jpeg)
             time.sleep(max(.001,.05-(time.monotonic()-started)))
         rows=engine.snapshot()
         result=dict(partition=args.partition,seconds=args.seconds,detected_ids=sorted(seen),moving_ids=sorted(moving),
             frames_with_detections=frames,cars=rows,kinematic=True,vehicle_physics=False)
-        report = 'gazebo-browser-run-results.json' if args.backend else 'gazebo-race-results.json'
-        (ROOT/'verification'/report).write_text(json.dumps(result,indent=2)+'\n')
+        report = generated/'browser-run-results.json' if args.backend else ROOT/'verification/gazebo-race-results.json'
+        report.write_text(json.dumps(result,indent=2)+'\n')
         print(json.dumps(result),flush=True)
         if args.verify:
             assert seen==moving=={c['id'] for c in CARS},'Not all four tagged cars detected moving.'
@@ -169,4 +177,11 @@ def main():
         log.close()
 
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    def stop(signum, frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        main()
+    except KeyboardInterrupt:
+        print('Gazebo race stopped.', flush=True)

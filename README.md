@@ -38,6 +38,11 @@ replaceable race-processing interface.
 
 ## Gazebo
 
+To watch the moving-tag camera simulation and live leaderboard with one command,
+run `./smashkart/scripts/run_simulation.sh`. It opens the calibrated camera view
+and starts racing automatically. See the
+[simulation walkthrough](smashkart/SIMULATION.md) for controls and verification.
+
 ```sh
 cd ~/RC_Gazebo
 ./scripts/run_server.sh

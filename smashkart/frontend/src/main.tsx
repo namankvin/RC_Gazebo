@@ -127,7 +127,7 @@ function TrackAssetsView({track}:{track:Track|null}) {
 function App() {
   const {race,track,connected,error,setError,command,pending}=useRace()
   const [selected,setSelected]=useState(1)
-  const [view,setView]=useState<'tracker'|'camera'>('tracker')
+  const [view,setView]=useState<'tracker'|'camera'>(()=>new URLSearchParams(window.location.search).get('view')==='camera'?'camera':'tracker')
   const cars=race?.cars || [], kart=cars.find(c=>c.id===selected)
   const fastest=cars.filter(c=>c.best_lap_ms!=null).sort((a,b)=>a.best_lap_ms!-b.best_lap_ms!)[0]
   const running=race?.status==='running'
