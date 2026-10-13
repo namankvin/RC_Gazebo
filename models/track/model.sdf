@@ -5,14 +5,13 @@
 
     <link name="track_link">
       <visual name="track_visual">
-        <!-- CAD is Y-up. Resize footprint to 22 x 18 feet; scale height
-             with length. Rotate Y to Z, centre XY,
-             and lift the lowest vertex 2 cm above the ground. -->
-        <pose>-3.43905945992093 -2.81739530512142 0.02 1.5707963267948966 0 0</pose>
+        <!-- Track 2 SK: baked metre units, Z-up, centered at XY origin.
+             Footprint 22 x 18 ft; lowest vertex already lifted 2 cm. -->
+        <pose>0 0 0 0 0 0</pose>
         <geometry>
           <mesh>
             <uri>meshes/track.stl</uri>
-            <scale>0.000449838768746146 0.000449838768746146 0.00073849311137373</scale>
+            <scale>1 1 1</scale>
           </mesh>
         </geometry>
 

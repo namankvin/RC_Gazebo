@@ -182,22 +182,19 @@ and uses the latest frame so processing cannot accumulate a frame queue.
 
 ### Track and camera geometry
 
-- Independent STL inspection: 4,780 triangles, raw X/Y/Z dimensions
-  14906.6743 / 650 / 7429.1824.
-- Non-uniform CAD scale: 0.000449838768746146 / 0.000449838768746146 /
-  0.000738493111373730.
-- CAD Y-up rotated +90° about X. Track bounds are centered in world XY.
+- Active model: **Track 2 SK**, imported from the supplied Fusion archive.
+- **3,258** embedded display triangles, transformed to metre units and Z-up.
 - Final world footprint: **6.7056 × 5.4864 m = 22 × 18 ft**.
-- Track bottom is 0.02 m above the collision plane; top is about 0.3124 m.
+- Bottom/top: **0.020 / 0.407 m**. Track length: approximately **43.503 m**.
+- **1,244** ordered centerline points; CAD-projected variable-width road mask.
 - Fixed camera pose: `(0, 0, 3.6576)` m, pitch +π/2, yaw +π/2, downward.
 - Horizontal FOV 2.1 rad, 1280×720, requested 30 FPS. The complete track,
   including the raised crossover, fits with margin. Actual wall-clock FPS
   depends on hardware; 30 FPS is a sensor setting, not a measured guarantee.
 - Track is visual-only to avoid mesh-collision issues; ground has plane collision.
 
-Full Gazebo context is in [../GAZEBO.md](../GAZEBO.md). The new independent
-measurement is in `verification/geometry.json`; fresh capture is
-`verification/gazebo-overhead.jpg`.
+Full Gazebo context is in [../GAZEBO.md](../GAZEBO.md). The current provenance is in `../data/track-v2/provenance.json`; see
+[TRACK_UPDATE.md](TRACK_UPDATE.md) for migration and test evidence.
 
 ## Camera integration
 

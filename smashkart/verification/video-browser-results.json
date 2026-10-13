@@ -13,8 +13,37 @@
     "connected": true,
     "error": null,
     "telemetry": {
-      "timestamp": 0,
-      "cars": []
+      "timestamp": 0.0005258330056676641,
+      "cars": [
+        {
+          "id": 3,
+          "x": 0.2977941036224365,
+          "y": 0.41394928097724915,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 4,
+          "x": 0.39779412746429443,
+          "y": 0.8849637508392334,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 2,
+          "x": 0.03014705888926983,
+          "y": 0.7925724387168884,
+          "heading": 0,
+          "visible": true
+        },
+        {
+          "id": 1,
+          "x": 0.591911792755127,
+          "y": 0.03894927352666855,
+          "heading": 0,
+          "visible": true
+        }
+      ]
     },
     "diagnostics": {
       "frame_size": [
@@ -22,15 +51,15 @@
         720
       ],
       "detected_ids": [
-        2,
-        4,
         3,
+        4,
+        2,
         1
       ],
       "unknown_ids": [],
       "duplicate_ids": [],
       "mapped_cars": 4,
-      "processing_ms": 5.61
+      "processing_ms": 3.91
     },
     "calibration_saved": true,
     "synthetic": false

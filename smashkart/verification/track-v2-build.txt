@@ -1,0 +1,14 @@
+Using Node 24.14.0 (arm64): /Users/naman/.nvm/versions/node/v24.14.0/bin/node
+
+> smashkart-live@1.0.0 build
+> tsc -b && vite build
+
+vite v7.3.7 building client environment for production...
+transforming...
+✓ 29 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.48 kB │ gzip:  0.34 kB
+dist/assets/index-CsujPICs.css   18.40 kB │ gzip:  4.67 kB
+dist/assets/index-s8z7NhXZ.js   248.70 kB │ gzip: 77.99 kB
+✓ built in 621ms

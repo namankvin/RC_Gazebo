@@ -1,5 +1,8 @@
 # SmashKart Live Tracker
 
+**Active track: Track 2 SK**, migrated from the new Fusion archive and fitted to
+22 × 18 ft. [Track update and rebuild guide](smashkart/TRACK_UPDATE.md).
+
 The race-tracking software lives in **[smashkart/](smashkart/README.md)**. The existing Gazebo track, mesh and world remain in their original locations.
 
 ## First-time setup after cloning

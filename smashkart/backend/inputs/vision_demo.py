@@ -13,7 +13,11 @@ DEMO_CALIBRATION = dict(camera_points=[[300, 85], [980, 85], [980, 637], [300, 6
 def render_demo(positions, cars, path):
     frame = np.full((720, 1280, 3), (23, 28, 24), dtype=np.uint8)
     pixels = np.array([[300 + x * 680, 85 + y * 552] for x, y in path.points], dtype=np.int32)
-    cv2.polylines(frame, [pixels], True, (65, 76, 69), 38, cv2.LINE_AA)
+    if path.assets is not None:
+        road = cv2.resize(path.assets.mask, (680, 552), interpolation=cv2.INTER_NEAREST)
+        frame[85:637,300:980][road>0] = (65,76,69)
+    else:
+        cv2.polylines(frame, [pixels], True, (65, 76, 69), 38, cv2.LINE_AA)
     dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
     ids = {c['id']: c['aruco_id'] for c in cars}
     for car in positions:

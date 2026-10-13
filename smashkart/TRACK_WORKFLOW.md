@@ -55,12 +55,14 @@ timing and position data through `/api/race` and `/ws/race`.
 
 ## Assets and physical-track replacement
 
-The checked-in `backend/config/track_assets/` is a **sample**, rendered from the
-existing manually traced Gazebo circuit with an approximate 0.4 m road width.
-It is ready for simulation, not a surveyed physical-track boundary. Reproduce it:
+The checked-in `backend/config/track_assets/` is derived from **Track 2 SK** CAD
+display triangles, with variable road width and a reviewed bridge route. It is
+marked as a sample because CAD fitted to 22 × 18 ft is not a surveyed physical
+boundary. `track.json` points to the preserved CAD map; rebuilding assets uses
+that image rather than drawing an approximate constant-width road. Reproduce it:
 
 ```sh
-PYTHONPATH=. .venv/bin/python scripts/build_track_assets.py
+PYTHONPATH=. .venv/bin/python scripts/build_track_assets.py --width-m .35
 ```
 
 For a physical map, prepare an overhead image rectified to the surveyed footprint:

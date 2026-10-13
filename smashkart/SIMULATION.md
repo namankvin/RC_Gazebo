@@ -19,7 +19,7 @@ Rollup mismatch encountered earlier. It uses a separate transport partition and
 generated calibration profile, preserving saved input calibration profiles.
 
 The default **overtakes** scenario starts the cars closer together, with
-alternating pace cycles and two lateral offsets. Cars pass beside each other,
+alternating pace cycles and two lateral offsets limited by local mask clearance. Cars pass beside each other,
 the timing tower reorders from camera-tracked progress, and **Recent overtakes**
 shows messages such as “K03 passed K04”. Watch for position changes in the first
 20 seconds. The pattern repeats, and Reset → Start race replays it.
@@ -120,3 +120,12 @@ readable. This does not change the sample track mask or race-validation threshol
 The interactive driver's latest camera snapshot and any completed run report
 stay in ignored `data/generated/gazebo-race/`, so running the demo does not
 modify checked-in verification evidence.
+
+The active circuit is **Track 2 SK** (22 × 18 ft), with a 0.52 m virtual tag
+plane above the new bridge. Smaller tags allow passes on its narrower road.
+See [TRACK_UPDATE.md](TRACK_UPDATE.md) for import provenance and rebuilding.
+
+The generated demo uses a distant 40 m, narrow-angle virtual sensor to reduce
+visual parallax between the raised tag plane and the road. The static world
+and physical setup guidance retain the original 12 ft camera. This demo camera
+is a visualization choice, not a recommended physical installation height.

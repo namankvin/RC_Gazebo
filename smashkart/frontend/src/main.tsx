@@ -5,7 +5,7 @@ import VisionSetup, {type VisionState} from './VisionSetup'
 
 type Car = {id:number; aruco_id:number; name:string; short_name:string; color:string; x:number; y:number; heading:number; position:number; lap:number; progress:number; last_lap_ms:number|null; best_lap_ms:number|null; current_lap_ms:number; gap_to_leader_ms:number; gap_to_ahead_ms:number; gap_laps:number; gap_to_ahead_laps:number; gap_estimated:boolean; ahead_gap_estimated:boolean; speed_mps:number; visible:boolean; status:string}
 type Race = {race_time:number; status:string; source:string; source_connected:boolean; source_error:string|null; speed_multiplier:number; cars:Car[]; track_length_m:number; vision?:VisionState}
-type Track = {name:string; centreline:number[][]; dimensions_m:number[]; length_m:number; assets?:Record<string,string>;map_sample?:boolean;finish_line?:{a:number[];b:number[]}}
+type Track = {name:string; centreline:number[][]; dimensions_m:number[]; length_m:number; assets?:Record<string,string>;map_sample?:boolean;finish_line?:{a:number[];b:number[];forward:number[]}}
 const origin = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const api = (path:string) => `${origin}${path}`
 const lapTime = (ms:number|null|undefined) => {
@@ -66,29 +66,26 @@ function useRace() {
 function TrackMap({track,cars,selected,onSelect}:{track:Track;cars:Car[];selected:number;onSelect:(id:number)=>void}) {
   const path = track.centreline.map(([x,y],i)=>`${i?'L':'M'}${80+x*840},${70+y*680}`).join(' ')+' Z'
   const [fx,fy]=track.centreline[0]
-  return <svg className="track-map" viewBox="0 0 1000 820" role="img" aria-label="Live positions on the Crossover Circuit">
+  return <svg className="track-map" viewBox="0 0 1000 820" role="img" aria-label={`Live positions on ${track.name}`}>
     <defs>
       <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#303a2b"/></pattern>
       <pattern id="finish" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#e4ebdc"/><rect width="5" height="5" fill="#131b11"/><rect x="5" y="5" width="5" height="5" fill="#131b11"/></pattern>
       <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="7"/></filter>
     </defs>
     <rect width="1000" height="820" fill="url(#grid)"/>
-    <path d={path} stroke="#0a0e09" strokeWidth="56" fill="none" strokeLinejoin="round"/>
-    <path d={path} stroke="#56624b" strokeWidth="44" fill="none" strokeLinejoin="round"/>
-    <path d={path} stroke="#273023" strokeWidth="38" fill="none" strokeLinejoin="round"/>
+    {track.assets?.['map.png']?<image href={api(track.assets['map.png'])} x="80" y="70" width="840" height="680" preserveAspectRatio="none" opacity=".32"/>:<path d={path} stroke="#56624b" strokeWidth="38" fill="none" strokeLinejoin="round"/>}
     <path d={path} stroke="#ff4747" strokeWidth="2" fill="none" opacity=".85"/>
     {track.finish_line&&<line x1={80+track.finish_line.a[0]*840} y1={70+track.finish_line.a[1]*680} x2={80+track.finish_line.b[0]*840} y2={70+track.finish_line.b[1]*680} stroke="#c4f65a" strokeWidth="4"/>}
-    <text x="560" y="248" className="map-sector">S1</text><text x="717" y="664" className="map-sector">S2</text><text x="182" y="374" className="map-sector">S3</text>
-    <text x="528" y="470" className="map-bridge" transform="rotate(-77 528 470)">CROSSOVER</text>
+    {[.25,.5,.75].map((progress,i)=>{const [x,y]=track.centreline[Math.floor(progress*track.centreline.length)];return <g key={progress}><circle cx={80+x*840} cy={70+y*680} r="5" fill="#e8d57b"/><text x={90+x*840} y={60+y*680} className="map-sector">CP{i+1}</text></g>})}
     <rect x={80+fx*840-7} y={70+fy*680-22} width="14" height="44" fill="url(#finish)"/>
-    <text x={80+fx*840-28} y={70+fy*680-39} className="map-small">START / FINISH →</text>
+    <text x={80+fx*840-28} y={70+fy*680-39} className="map-small">START / FINISH {track.finish_line&&track.finish_line.forward[0]<0?'←':'→'}</text>
     {cars.filter(car=>car.visible).map(car=><g key={car.id} style={{transform:`translate(${80+car.x*840}px, ${70+car.y*680}px)`,opacity:car.visible?1:.35}} className="kart-marker" role="button" tabIndex={0} aria-label={`Select ${car.name}`} onClick={()=>onSelect(car.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ') {e.preventDefault();onSelect(car.id)}}}>
       <rect x="-22" y="-35" width="95" height="66" fill="transparent" pointerEvents="all"/>
       {selected===car.id&&<><circle r="30" fill={car.color} opacity=".16" filter="url(#glow)"/><circle r="25" fill="none" stroke={car.color} strokeWidth="1.5" opacity=".8"/></>}
       <circle r="17" fill={car.color} stroke="#131a0f" strokeWidth="4"/><text textAnchor="middle" dominantBaseline="central" fontSize="16" fontWeight="800" fill="#121810">{car.id}</text>
       <rect x="23" y={car.id%2?-31:10} width="47" height="21" rx="4" fill="#10180f" opacity=".93"/><text x="29" y={car.id%2?-17:24} fill={car.color} fontSize="12" fontWeight="700">{car.short_name}</text>
     </g>)}
-    <path d="M82 739 v-26 M69 726 h26" stroke="#76836b" strokeWidth="1"/><text x="108" y="732" className="map-small">22 FT × 18 FT</text>
+    <text x="80" y="792" className="map-small">22 FT × 18 FT · ORDERED CHECKPOINTS</text>
   </svg>
 }
 
@@ -109,7 +106,7 @@ function CameraView({source}:{source:string}) {
     update();const timer=setInterval(update,250)
     return ()=>{cancelled=true;clearInterval(timer);if(activeUrl) URL.revokeObjectURL(activeUrl)}
   },[source])
-  return <div className="camera-view">{frame&&!failed?<img src={frame} alt="Overhead camera with ArUco detections"/>:<div className="camera-empty"><span>◎</span><h3>Waiting for overhead frames</h3><p>Start the selected input to view the camera feed.</p></div>}<div className="camera-caption"><span className="pulse-dot"/>{['simulation','vision_demo'].includes(source)?'SYNTHETIC CAMERA · ARUCO DEMO':'OVERHEAD CAMERA · DETECTION OVERLAY'}<span>12 FT OVERHEAD</span></div></div>
+  return <div className="camera-view">{frame&&!failed?<img src={frame} alt="Overhead camera with ArUco detections"/>:<div className="camera-empty"><span>◎</span><h3>Waiting for overhead frames</h3><p>Start the selected input to view the camera feed.</p></div>}<div className="camera-caption"><span className="pulse-dot"/>{['simulation','vision_demo'].includes(source)?'SYNTHETIC CAMERA · ARUCO DEMO':'OVERHEAD CAMERA · DETECTION OVERLAY'}<span>CALIBRATED VIEW</span></div></div>
 }
 
 function TrackAssetsView({track}:{track:Track|null}) {
@@ -170,9 +167,9 @@ function App() {
       {race?.source_error&&<div className="notice">{race.source_error}</div>}
       <section className="metrics" aria-label="Race overview"><div><span>SESSION TIME</span><strong className="mono" data-testid="race-clock">{clock(race?.race_time||0)}</strong><small>{running?'Clock running':race?.status==='paused'?'Clock paused':'Awaiting green flag'}</small></div><div><span>LEADING KART</span><strong>{cars[0]?.visible?<><i style={{background:cars[0].color}}/>{cars[0].short_name}</>:'—'}</strong><small>{cars[0]?.visible?cars[0].name:'Grid standing by'}</small></div><div><span>COMPLETED LAPS</span><strong className="mono">{Math.max(0,...cars.map(c=>c.lap))}<sub> LAPS</sub></strong><small>40 timing checkpoints</small></div><div className="fastest"><span>FASTEST LAP <b>↗</b></span><strong className="mono">{lapTime(fastest?.best_lap_ms)}</strong><small>{fastest?`${fastest.short_name} · session best`:'First lap sets the benchmark'}</small></div></section>
       <div className="dashboard-grid">
-        <section className="track-panel panel"><div className="panel-heading"><div><span className="eyebrow">CIRCUIT 01</span><h2>{track?.name||'Crossover Circuit'}</h2></div><div className="view-tabs" role="tablist" aria-label="Circuit view"><button role="tab" aria-selected={view==='tracker'} className={view==='tracker'?'active':''} onClick={()=>setView('tracker')}>Track map</button><button role="tab" aria-selected={view==='camera'} className={view==='camera'?'active':''} onClick={()=>setView('camera')}>Camera</button></div></div>
+        <section className="track-panel panel"><div className="panel-heading"><div><span className="eyebrow">CIRCUIT 01</span><h2>{track?.name||'Track 2 SK'}</h2></div><div className="view-tabs" role="tablist" aria-label="Circuit view"><button role="tab" aria-selected={view==='tracker'} className={view==='tracker'?'active':''} onClick={()=>setView('tracker')}>Track map</button><button role="tab" aria-selected={view==='camera'} className={view==='camera'?'active':''} onClick={()=>setView('camera')}>Camera</button></div></div>
           <div className="map-wrapper">{view==='tracker'?(track?<TrackMap track={track} cars={cars} selected={selected} onSelect={setSelected}/>:<div className="map-loading">Loading circuit…</div>):<CameraView source={race?.source||'simulation'}/>}</div>
-          <div className="map-footer"><div className="legend">{[...cars].sort((a,b)=>a.id-b.id).map(car=><button key={car.id} onClick={()=>setSelected(car.id)} className={selected===car.id?'selected':''}><i style={{background:car.color}}/>{car.short_name}</button>)}</div><span>{track?`${track.length_m.toFixed(1)} M LAP`:'—'} <b>·</b> CLOCKWISE</span></div>
+          <div className="map-footer"><div className="legend">{[...cars].sort((a,b)=>a.id-b.id).map(car=><button key={car.id} onClick={()=>setSelected(car.id)} className={selected===car.id?'selected':''}><i style={{background:car.color}}/>{car.short_name}</button>)}</div><span>{track?`${track.length_m.toFixed(1)} M LAP`:'—'} <b>·</b> FORWARD ROUTE</span></div>
         </section>
         <section className="timing-panel panel"><div className="panel-heading"><div><span className="eyebrow">LIVE CLASSIFICATION</span><h2>Timing tower</h2></div><span className="live-badge"><span className="pulse-dot"/>{connected?'LIVE':'OFFLINE'}</span></div>
           <div className="table-scroll"><table><thead><tr><th>POS</th><th>KART</th><th>LAPS</th><th>GAP</th><th>LAST / BEST</th></tr></thead><tbody>{cars.map(car=><tr key={car.id} tabIndex={0} className={`${selected===car.id?'selected':''} ${!car.visible?'not-visible':''}`} aria-label={`Select ${car.name} in position ${car.position}`} onClick={()=>setSelected(car.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ') {e.preventDefault();setSelected(car.id)}}}><td><span className={`position ${car.position===1?'leader':''}`}>{String(car.position).padStart(2,'0')}</span></td><td><div className="kart-name"><i style={{background:car.color}}/><div><strong>{car.short_name}</strong><small>{car.visible?car.name:'Not visible'}</small></div></div></td><td className="mono laps-cell">{car.lap}</td><td className={`gap-cell mono ${car.position===1?'leader-gap':''}`}>{gap(car)}</td><td className="lap-cell mono"><span>{lapTime(car.last_lap_ms)}</span><small className={fastest?.id===car.id?'purple':''}>{fastest?.id===car.id?'◆ ':''}{lapTime(car.best_lap_ms)}</small></td></tr>)}</tbody></table></div>

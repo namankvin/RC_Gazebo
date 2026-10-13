@@ -1,6 +1,6 @@
 {
   "passed": true,
-  "url": "http://127.0.0.1:8010",
+  "url": "http://127.0.0.1:8011",
   "checks": [
     "synthetic frames through ArUco/homography",
     "four-point browser calibration",
@@ -17,33 +17,33 @@
     "connected": true,
     "error": null,
     "telemetry": {
-      "timestamp": 0.9896463749901159,
+      "timestamp": 0.9793095829954837,
       "cars": [
         {
+          "id": 4,
+          "x": 0.5815427899360657,
+          "y": 0.9706249833106995,
+          "heading": 0,
+          "visible": true
+        },
+        {
           "id": 3,
-          "x": 0.6109817624092102,
-          "y": 0.953569233417511,
+          "x": 0.45642706751823425,
+          "y": 0.6112428307533264,
           "heading": 0,
           "visible": true
         },
         {
           "id": 2,
-          "x": 0.7714242339134216,
-          "y": 0.6730949878692627,
-          "heading": 0,
-          "visible": true
-        },
-        {
-          "id": 4,
-          "x": 0.20766763389110565,
-          "y": 0.06148029863834381,
+          "x": 0.14584575593471527,
+          "y": 0.4987090229988098,
           "heading": 0,
           "visible": true
         },
         {
           "id": 1,
-          "x": 0.8288303017616272,
-          "y": 0.04338518902659416,
+          "x": 0.40785273909568787,
+          "y": 0.17381300032138824,
           "heading": 0,
           "visible": true
         }
@@ -55,15 +55,15 @@
         720
       ],
       "detected_ids": [
+        4,
         3,
         2,
-        4,
         1
       ],
       "unknown_ids": [],
       "duplicate_ids": [],
       "mapped_cars": 4,
-      "processing_ms": 3.52
+      "processing_ms": 3.68
     },
     "calibration_saved": true,
     "synthetic": true

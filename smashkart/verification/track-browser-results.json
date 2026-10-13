@@ -14,24 +14,24 @@
       {
         "car_id": 4,
         "lap_number": 0,
-        "track_progress": 0.02100000000000001,
-        "total_progress": 0.02100000000000001,
+        "track_progress": 0.021000000000000005,
+        "total_progress": 0.021000000000000005,
         "position": 1,
         "status": "RACING"
       },
       {
         "car_id": 3,
         "lap_number": 0,
-        "track_progress": 0.013999999999999995,
-        "total_progress": 0.013999999999999995,
+        "track_progress": 0.014000000000000005,
+        "total_progress": 0.014000000000000005,
         "position": 2,
         "status": "RACING"
       },
       {
         "car_id": 2,
         "lap_number": 0,
-        "track_progress": 0.007000000000000008,
-        "total_progress": 0.007000000000000008,
+        "track_progress": 0.006999999999999993,
+        "total_progress": 0.006999999999999993,
         "position": 3,
         "status": "RACING"
       },

@@ -11,41 +11,47 @@ def observe(t, progress):
     return Telemetry(t, [Position(1, *PATH.point_at(progress)[:2])])
 
 
+# Keep the fixture at a physical 6 m/s when the circuit length changes.
+FRAME_STEP = max(.05, PATH.length*.01/6)
+
+
 @pytest.mark.parametrize('interruption', ['rejected', 'off_track', 'duplicate'])
 def test_recovery_cannot_earn_unseen_finish_or_time(interruption):
     engine = RaceEngine(CARS[:1], PATH)
     for i in range(99):
-        engine.update(observe(i * .05, i * .01))
+        engine.update(observe(i * FRAME_STEP, i * .01))
     assert engine.snapshot()[0]['progress'] == pytest.approx(.98)
-    engine.update(Telemetry(6, []))
+    last = 98*FRAME_STEP
+    recovery_time = last+3.05
+    engine.update(Telemetry(last+2, []))
     if interruption == 'rejected':
-        engine.update(observe(7, .5))
+        engine.update(observe(last+3, .5))
     elif interruption == 'off_track':
-        engine.update(Telemetry(7, [Position(1, 0, 0)]))
+        engine.update(Telemetry(last+3, [Position(1, 0, 0)]))
     else:
-        engine.update(observe(4.9, .99))  # Out-of-order packet cannot help recovery.
-    engine.update(observe(7.05, .01))
+        engine.update(observe(last, .99))  # Out-of-order packet cannot help recovery.
+    engine.update(observe(recovery_time, .01))
     row = engine.snapshot()[0]
     assert row['lap'] == 0
     assert row['progress'] == pytest.approx(.01)
     assert row['last_lap_ms'] is None and row['best_lap_ms'] is None
     # The partial recovered circuit only arms timing; the next full circuit counts.
     for i in range(1, 101):
-        engine.update(observe(7.05+i*.05, .01+i*.01))
+        engine.update(observe(recovery_time+i*FRAME_STEP, .01+i*.01))
     row = engine.snapshot()[0]
     assert row['lap'] == 0 and row['last_lap_ms'] is None
     for i in range(101, 201):
-        engine.update(observe(7.05+i*.05, .01+i*.01))
+        engine.update(observe(recovery_time+i*FRAME_STEP, .01+i*.01))
     row = engine.snapshot()[0]
     assert row['lap'] == 1
-    assert row['last_lap_ms'] == pytest.approx(5000, abs=1)
+    assert row['last_lap_ms'] == pytest.approx(FRAME_STEP*100000, abs=1)
 
 
 def test_off_track_return_near_finish_invalidates_previous_checkpoints():
     engine = RaceEngine(CARS[:1], PATH)
-    for i in range(99): engine.update(observe(i*.05, i*.01))
-    engine.update(Telemetry(4.95, [Position(1, 0, 0)]))
-    engine.update(observe(5, .01))
+    for i in range(99): engine.update(observe(i*FRAME_STEP, i*.01))
+    engine.update(Telemetry(98*FRAME_STEP+.05, [Position(1, 0, 0)]))
+    engine.update(observe(98*FRAME_STEP+.25, .01))
     row = engine.snapshot()[0]
     assert row['lap'] == 0 and row['best_lap_ms'] is None
 

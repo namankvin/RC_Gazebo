@@ -1,0 +1,33 @@
+{
+  "source": "track 2 SK.f3d",
+  "source_sha256": "ba57def987eb07cccdb552954fccfe16aca4efbbdbcfcd34947b049bb1d6c7f7",
+  "geometry_source": "Visible face triangles from embedded OGS Fusion display cache; not thumbnail geometry or partial ASM BREP tessellation.",
+  "reader": "https://github.com/jfk-solutions/native-cad-viewer",
+  "reader_commit": "76fd2ff5b1527518ed7b0a4a2145231803b0ba47",
+  "cad_units": "centimeter",
+  "triangles": 3258,
+  "cad_min_cm": [
+    -231.0022430419922,
+    -326.38092041015625,
+    -1.7999999523162842
+  ],
+  "cad_max_cm": [
+    442.507080078125,
+    226.77203369140625,
+    37.07503128051758
+  ],
+  "scale_m_per_cm": [
+    0.009956209617018305,
+    0.009918413992583796,
+    0.009956209617018305
+  ],
+  "footprint_m": [
+    6.7056,
+    5.4864
+  ],
+  "z_range_m": [
+    0.02,
+    0.40704795982222747
+  ],
+  "centerline_points": 1244
+}

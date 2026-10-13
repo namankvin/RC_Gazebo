@@ -1,5 +1,40 @@
 # Verification
 
+## Track 2 SK full migration — 13 October 2026
+
+- Imported the supplied `track 2 SK.f3d` and preserved its source SHA/archive.
+  Used 3,258 visible embedded display triangles, including bridge pieces,
+  rather than the thumbnail or the reader's partial solid reconstruction.
+  Baked a centered Z-up mesh in metres: footprint **22 × 18 ft**, bottom/top
+  **0.020 / 0.407 m**. Source and scale: `../../data/track-v2/provenance.json`.
+- Rebuilt the CAD-projected map/mask, **1,244** reviewed ordered route points,
+  approximately **43.503 m** route, finish/checkpoints, coordinate CSV and UI.
+  Removed isolated support specks from the connected road mask. The bridge
+  route goes straight across each branch instead of turning at the crossing.
+- **50 Python tests passed**: `track-v2-python-tests.txt`. New coverage checks
+  source SHA, every transformed STL triangle, exact footprint, tag/bridge
+  clearance, route containment, two crossing visits and camera coverage.
+  Recovery test fixture timings were scaled to route length; tracking safety
+  limits were not relaxed.
+- Production TypeScript/Vite build passed: `track-v2-build.txt`. Dashboard,
+  asset viewer, calibration, recorded video and responsive browser suites passed.
+  Regenerated sample video uses the current CAD mask. Generic browser reports
+  and screenshots were refreshed to the current track.
+- Native moving camera passed all four detections, movement, valid timed laps,
+  ranking, pause/resume/reset/restart and final browser display checks. Native
+  overtaking changed the leader and produced multiple leaderboard orders.
+  Reports: `track-v2-summary.json`, `track-v2-native-results.json`,
+  `track-v2-overtakes-results.json`, `track-v2-camera-results.json`.
+  Previews: `track-v2-camera.png`, `track-v2-camera-laps.png`, `track-v2-overtakes.png`.
+- The generated demo uses a 40 m narrow-angle virtual sensor to reduce parallax
+  between its fixed 0.52 m tag plane and the raised CAD road. The original static
+  world keeps its 12 ft camera. Both SDF files validated with the model resource
+  path configured. That static world also produced a real 1280×720 image:
+  `track-v2-static-camera.txt`, `gazebo-overhead.jpg`.
+- Rebuild instructions and limits: `../TRACK_UPDATE.md`. CAD display geometry
+  fitted to a requested footprint is not a physical survey. Motion remains
+  kinematic; physical calibration and bridge-height effects require field work.
+
 ## Visible overtaking scenario — 13 October 2026
 
 - The one-command Gazebo launcher now defaults to `--scenario overtakes`.

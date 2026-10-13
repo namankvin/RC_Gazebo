@@ -1,0 +1,82 @@
+{
+  "track": "Track 2 SK",
+  "footprint_m": [
+    6.7056,
+    5.4864
+  ],
+  "python_tests": 50,
+  "browser_checks": {
+    "dashboard": true,
+    "assets": true,
+    "vision": true,
+    "video": true,
+    "overtakes": true,
+    "native": true,
+    "camera-browser": true
+  },
+  "native_lap_time_s": 57.78123225001036,
+  "native_laps": [
+    {
+      "id": 3,
+      "laps": 1,
+      "last_lap_ms": 27351.385523612433
+    },
+    {
+      "id": 4,
+      "laps": 1,
+      "last_lap_ms": 26557.99745349185
+    },
+    {
+      "id": 2,
+      "laps": 1,
+      "last_lap_ms": 29161.999144602327
+    },
+    {
+      "id": 1,
+      "laps": 1,
+      "last_lap_ms": 31524.030541005537
+    }
+  ],
+  "passes": [
+    {
+      "time": 7.705894915998215,
+      "passing": 3,
+      "passed": 4,
+      "before": [
+        4,
+        3,
+        2,
+        1
+      ],
+      "after": [
+        3,
+        4,
+        2,
+        1
+      ]
+    },
+    {
+      "time": 14.100968208003906,
+      "passing": 2,
+      "passed": 4,
+      "before": [
+        3,
+        4,
+        2,
+        1
+      ],
+      "after": [
+        3,
+        2,
+        4,
+        1
+      ]
+    }
+  ],
+  "calibration_plane_m": 0.52,
+  "virtual_demo_camera_height_m": 40,
+  "static_world_camera_height_m": 3.6576,
+  "kinematic": true,
+  "vehicle_physics": false,
+  "static_world_camera_verified": true
+}

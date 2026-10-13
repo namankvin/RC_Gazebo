@@ -1,5 +1,8 @@
 # Complete software workflow — 11 October 2026
 
+The current track was replaced by Track 2 SK on 13 October. See
+[TRACK_UPDATE.md](TRACK_UPDATE.md) for the new geometry, calibration and evidence.
+
 The fixed map, mask, ordered centerline/coordinates, ArUco detection, calibration,
 track validation, projection, progress limits, checkpoints, lap counting, timing,
 leaderboard and live website are implemented. This update completes the review
@@ -87,7 +90,7 @@ Pause/Reset synchronize the scripted motion through the backend race clock.
 Ctrl+C stops the world and its pose worker. Do not run a second native race world
 on the same partition. Ordinary simulation/video inputs still work independently.
 
-Tags stay upright on a known 0.4 m plane above the bridge, with an analytically
+Tags stay upright on a known 0.52 m plane above the bridge, with an analytically
 computed virtual-camera calibration. They may occlude each other; missing tags
 are reported and are not replaced with invented positions. This is a camera and
 race-processing demonstration, not wheel physics, collisions, autonomous driving,
@@ -126,8 +129,8 @@ and generated media remain local and are excluded from Git.
 ## Physical work still required
 
 The physical track must supply its measured fixed map/mask/centerline, actual
-camera calibration, tag placement and recorded footage. The sample mask has an
-approximate road width. One planar transform cannot resolve arbitrary car/tag
+camera calibration, tag placement and recorded footage. The sample mask is projected from CAD fitted to the requested footprint;
+compare it against the physical road boundary. One planar transform cannot resolve arbitrary car/tag
 heights at the raised bridge; validate height effects and branch ambiguity in the
 real setup. Real camera permission, exposure and optics remain hardware checks.
 Software test completion cannot substitute for those measurements.

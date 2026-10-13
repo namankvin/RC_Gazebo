@@ -19,7 +19,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--image', type=Path)
 parser.add_argument('--centreline', type=Path)
 parser.add_argument('--threshold', type=int, default=127)
-parser.add_argument('--width-m', type=float, default=.4)
+parser.add_argument('--width-m', type=float, default=.35)
 parser.add_argument('--output', type=Path, default=root / 'backend/config/track_assets')
 args = parser.parse_args()
 if bool(args.image) != bool(args.centreline):
@@ -28,6 +28,8 @@ if not 0 <= args.threshold <= 255 or not 0 < args.width_m < 2:
     parser.error('Use a threshold in 0–255 and width in (0,2) metres.')
 config = json.loads((root / 'backend/config/track.json').read_text())
 config.pop('assets_dir', None)
+if not args.image and config.get('asset_source_image'):
+    args.image = root.parent / config['asset_source_image']
 if args.centreline:
     config['centreline'] = json.loads(args.centreline.read_text())
 path = TrackPath(config)
@@ -58,8 +60,8 @@ for progress in [0, .25, .5, .75]:
 cv2.line(overlay, tuple(np.round(np.array(gate['a'])*[width-1,height-1]).astype(int)),
          tuple(np.round(np.array(gate['b'])*[width-1,height-1]).astype(int)), (255,255,0), 4)
 manifest = dict(name=config['name'], dimensions_m=config['dimensions_m'], image_size=[width,height],
-    provenance='Physical map supplied by operator' if args.image else 'Sample map rendered from existing traced Gazebo centreline; road width is approximate.',
-    sample=not bool(args.image), threshold=args.threshold, road_width_m=args.width_m,
+    provenance=config.get('asset_provenance') if config.get('asset_source_image') and args.image == root.parent/config['asset_source_image'] else ('Physical map supplied by operator' if args.image else 'Sample map rendered from existing traced Gazebo centreline; road width is approximate.'),
+    sample=not bool(args.image) or bool(config.get('asset_source_image') and args.image == root.parent/config['asset_source_image']), threshold=args.threshold, road_width_m=args.width_m,
     finish_line=gate, checkpoints=checkpoints,
     centreline=[dict(index=i,x=float(p[0]),y=float(p[1]),progress=float(path.cumulative[i]),
                     distance_m=float(path.cumulative[i]*path.length)) for i,p in enumerate(path.points)])
@@ -68,7 +70,7 @@ for name, data in [('map.png',image),('mask.png',mask),('centerline.png',overlay
     if not cv2.imwrite(str(args.output/name),data): raise RuntimeError(f'Cannot write {name}')
 (args.output/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 with (args.output/'centerline_coordinates.csv').open('w',newline='') as stream:
-    writer = csv.writer(stream)
+    writer = csv.writer(stream, lineterminator='\n')
     writer.writerow(['index','x_normalized','y_normalized','pixel_x','pixel_y','distance_m','progress'])
     for point in manifest['centreline']:
         writer.writerow([point['index'],point['x'],point['y'],round(point['x']*(width-1),3),

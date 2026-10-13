@@ -71,7 +71,7 @@ def test_simulator_uses_actual_circuit_and_is_repeatable():
     assert all(c['lap']>=3 for c in states)
     assert all(c['last_lap_ms'] and c['best_lap_ms'] for c in states)
     assert all(c['visible'] for c in states)
-    assert 33<path.length<35
+    assert 43<path.length<44  # Track 2 SK, fitted to 22 x 18 ft.
     assert states[-1]['gap_to_leader_ms']>0
 
 

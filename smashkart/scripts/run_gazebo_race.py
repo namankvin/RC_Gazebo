@@ -33,18 +33,21 @@ def build_world(cars, output, scenario='steady'):
     tree = ET.parse(ROOT.parent / 'worlds/track_world.sdf')
     world = tree.getroot().find('world'); world.set('name', 'smashkart_race_world')
     overtakes = scenario == 'overtakes'
-    if overtakes:
-        camera = world.find(".//sensor[@type='camera']/camera")
-        camera.find('horizontal_fov').text = '1.75'
-        camera.find('image/width').text = '1600'
-        camera.find('image/height').text = '1280'
+    width,height,fov,camera_height = camera_geometry(scenario)
+    camera = world.find(".//sensor[@type='camera']/camera")
+    camera.find('horizontal_fov').text = str(fov)
+    camera.find('image/width').text = str(width)
+    camera.find('image/height').text = str(height)
+    pose = world.find("model[@name='overhead_camera']/pose")
+    values = pose.text.split(); values[2] = str(camera_height); pose.text = ' '.join(values)
+    camera.find('clip/far').text = str(max(50,camera_height+10))
     dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
     for car in cars:
         model = element(world, 'model'); model.set('name', f"kart_{car['id']}")
         element(model, 'static', 'true')
         element(model, 'pose', f"0 0 {TAG_HEIGHT} 0 0 0")
         link = element(model, 'link'); link.set('name', 'tag_link')
-        board, cell = (.24, .20/6) if overtakes else (.43, .055)
+        board, cell = (.20, .16/6) if overtakes else (.43, .055)
         box(link, 'white_board', '0 0 -0.005 0 0 0', f'{board} {board} .01', '1 1 1 1')
         marker = cv2.aruco.generateImageMarker(dictionary, car['aruco_id'], 6)
         for row in range(6):
@@ -55,7 +58,17 @@ def build_world(cars, output, scenario='steady'):
     tree.write(output, encoding='unicode', xml_declaration=True)
 
 
-TAG_HEIGHT = .4  # All tags on one known plane above the raised crossover.
+TAG_HEIGHT = json.loads((ROOT/'backend/config/track.json').read_text()).get('simulation',{}).get('tag_height_m',.4)
+
+
+def camera_geometry(scenario):
+    settings = json.loads((ROOT/'backend/config/track.json').read_text()).get('simulation',{})
+    width,height,fov = (1600,1280,1.75) if scenario=='overtakes' else (1280,720,2.1)
+    camera_height = settings.get('camera_height_m',3.6576)
+    if 'camera_height_m' in settings:
+        view_width = 7.6 if scenario=='overtakes' else 10.8
+        fov = 2*math.atan(view_width/(2*(camera_height-TAG_HEIGHT)))
+    return width,height,fov,camera_height
 
 
 def prepare_demo(cars, path, scenario='steady'):
@@ -63,9 +76,9 @@ def prepare_demo(cars, path, scenario='steady'):
     generated.mkdir(parents=True, exist_ok=True)
     build_world(cars, generated/'world.sdf', scenario)
     # Virtual pinhole calibration at the tag plane; not physical calibration.
-    width, height, fov = (1600, 1280, 1.75) if scenario == 'overtakes' else (1280, 720, 2.1)
+    width,height,fov,camera_height = camera_geometry(scenario)
     focal = width/(2*math.tan(fov/2))
-    scale = focal/(3.6576-TAG_HEIGHT-.002)
+    scale = focal/(camera_height-TAG_HEIGHT-.002)
     left, top = width/2-path.dimensions[0]*scale/2, height/2-path.dimensions[1]*scale/2
     calibration = dict(camera_points=[[left,top],[width-left,top],[width-left,height-top],[left,height-top]],
         track_points=[[0,0],[1,0],[1,1],[0,1]],frame_size=[width,height])

@@ -12,7 +12,7 @@ and the Gazebo GUI. No ROS required.
 
 - `models/track/model.config`: model metadata.
 - `models/track/model.sdf`: static, visual-only track.
-- `models/track/meshes/track.stl`: original CAD mesh, preserved unchanged.
+- `models/track/meshes/track.stl`: Track 2 SK display mesh, converted to metres and fitted to 22 × 18 ft.
 - `worlds/track_world.sdf`: ground, lighting, overhead camera, GUI layout.
 - `scripts/run_server.sh`, `scripts/run_gui.sh`: launch from any directory.
 - `verification/overhead.png`: actual captured camera frame.
@@ -74,15 +74,17 @@ controls are included in this setup.
 
 ## Scale and positioning
 
-STL has no encoded units. Its original footprint is approximately 49 × 24 ft
-at millimetre scale, consistent with the teammate's approximate 50 × 25 ft.
-The requested final footprint is **22 × 18 ft (6.7056 × 5.4864 m)**.
-CAD X scale is 0.000449838768746146; CAD Z scale is
-0.000738493111373730. This deliberately changes the horizontal proportions.
-CAD Y (height) uses the same scale as X, preserving the crossover's vertical
-proportions relative to the track length; mesh height is approximately 0.2924 m.
-A +90° roll maps CAD Y-up to Gazebo Z-up. The visual offset centres the track
-around world XY origin and lifts its lowest vertex 0.02 m above the ground.
+The active mesh comes from `data/track-v2/track 2 SK.f3d`. Its embedded visible
+Fusion display triangles were recovered, fitted to **22 × 18 ft
+(6.7056 × 5.4864 m)** and baked into a Z-up STL in metres. The SDF uses unit scale
+and no rotation/offset. Lowest/highest vertices are **0.020 / 0.407 m** above
+world ground; the geometry includes the bridge and supports.
+
+The original archive, derived triangles, fixed map, centerline and exact scale
+provenance are preserved under `data/track-v2/`. The previous track remains in Git
+history. See [the track update guide](smashkart/TRACK_UPDATE.md) for rebuilding,
+coordinate conventions and validation. This is CAD display tessellation, not a
+newly reconstructed solid or a physically surveyed road boundary.
 
 The camera is **12 ft (3.6576 m) above the ground**, looking straight down.
 Its horizontal FOV is 2.1 rad (approximately 120.3°), with the wide image axis
