@@ -3,6 +3,8 @@
 **Watch the complete native camera simulation:** run `./scripts/run_simulation.sh`.
 It opens a calibrated Gazebo race automatically. See [SIMULATION.md](SIMULATION.md)
 for controls, optional 3D view and verification.
+The default scenario now includes repeatable overtakes and live pass messages
+beside the changing leaderboard; use `--scenario steady` for the previous demo.
 
 A working local race-control prototype for the existing RC_Gazebo circuit. Four
 deterministic simulated karts feed the same position interface used by Gazebo,

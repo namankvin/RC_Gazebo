@@ -128,6 +128,35 @@ function App() {
   const {race,track,connected,error,setError,command,pending}=useRace()
   const [selected,setSelected]=useState(1)
   const [view,setView]=useState<'tracker'|'camera'>(()=>new URLSearchParams(window.location.search).get('view')==='camera'?'camera':'tracker')
+  const previousRace=useRef<Race|null>(null)
+  const [passes,setPasses]=useState<{time:number;message:string}[]>([])
+  useEffect(()=>{
+    const previous=previousRace.current
+    previousRace.current=race
+    if(!race || !previous) return
+    if(race.source!==previous.source || race.race_time<previous.race_time || race.status==='ready') {
+      setPasses([]);return
+    }
+    const elapsed=race.race_time-previous.race_time
+    if(elapsed<=0 || elapsed>.5) return
+    const events:{time:number;message:string}[]=[]
+    for(const car of race.cars) for(const other of race.cars) {
+      if(car.id===other.id) continue
+      const before=previous.cars.find(c=>c.id===car.id), ahead=previous.cars.find(c=>c.id===other.id)
+      if(!before || !ahead || before.position<=ahead.position || car.position>=other.position) continue
+      const tracked=[before,ahead,car,other].every(c=>c.visible && c.status==='RACING')
+      const gain=car.lap+car.progress-before.lap-before.progress
+      const otherGain=other.lap+other.progress-ahead.lap-ahead.progress
+      // Announce nearby, continuously tracked passes, excluding reacquisition
+      // and first partial-lap resets. Ranking itself remains backend-owned.
+      if(tracked && gain>=0 && gain<.04 && otherGain>=0 && otherGain<.04
+          && Math.abs(before.lap+before.progress-ahead.lap-ahead.progress)<.03
+          && Math.abs(car.lap+car.progress-other.lap-other.progress)<.03) {
+        events.push({time:race.race_time,message:`${car.short_name} passed ${other.short_name}`})
+      }
+    }
+    if(events.length) setPasses(old=>[...events,...old].slice(0,3))
+  },[race])
   const cars=race?.cars || [], kart=cars.find(c=>c.id===selected)
   const fastest=cars.filter(c=>c.best_lap_ms!=null).sort((a,b)=>a.best_lap_ms!-b.best_lap_ms!)[0]
   const running=race?.status==='running'
@@ -148,6 +177,7 @@ function App() {
         <section className="timing-panel panel"><div className="panel-heading"><div><span className="eyebrow">LIVE CLASSIFICATION</span><h2>Timing tower</h2></div><span className="live-badge"><span className="pulse-dot"/>{connected?'LIVE':'OFFLINE'}</span></div>
           <div className="table-scroll"><table><thead><tr><th>POS</th><th>KART</th><th>LAPS</th><th>GAP</th><th>LAST / BEST</th></tr></thead><tbody>{cars.map(car=><tr key={car.id} tabIndex={0} className={`${selected===car.id?'selected':''} ${!car.visible?'not-visible':''}`} aria-label={`Select ${car.name} in position ${car.position}`} onClick={()=>setSelected(car.id)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ') {e.preventDefault();setSelected(car.id)}}}><td><span className={`position ${car.position===1?'leader':''}`}>{String(car.position).padStart(2,'0')}</span></td><td><div className="kart-name"><i style={{background:car.color}}/><div><strong>{car.short_name}</strong><small>{car.visible?car.name:'Not visible'}</small></div></div></td><td className="mono laps-cell">{car.lap}</td><td className={`gap-cell mono ${car.position===1?'leader-gap':''}`}>{gap(car)}</td><td className="lap-cell mono"><span>{lapTime(car.last_lap_ms)}</span><small className={fastest?.id===car.id?'purple':''}>{fastest?.id===car.id?'◆ ':''}{lapTime(car.best_lap_ms)}</small></td></tr>)}</tbody></table></div>
           <div className="tower-note"><span>◆ Session fastest</span><span>≈ Estimated gap</span></div>
+          <div className="overtake-feed" aria-label="Recent overtakes" aria-live="polite"><strong>Recent overtakes</strong>{passes.length?passes.map(pass=><div key={`${pass.time}-${pass.message}`}><span>{pass.message}</span><time>{clock(pass.time)}</time></div>):<p>Watching for continuously tracked passes…</p>}</div>
           <div className="selected-kart" style={{'--kart-color':kart?.color||'#c4f65a'} as React.CSSProperties}><div className="selected-heading"><div><span className="eyebrow">KART TELEMETRY</span><h3>{kart?.name||'Select a kart'} <span>{kart?`P${kart.position}`:'—'}</span></h3></div><span className="kart-number">{String(selected).padStart(2,'0')}</span></div><div className="detail-grid"><div><small>CURRENT LAP</small><strong className="mono">{lapTime(kart?.current_lap_ms)}</strong></div><div><small>INTERVAL AHEAD</small><strong className="mono">{kart?gap(kart,true):'—'}</strong></div><div><small>SPEED</small><strong className="mono">{kart?.speed_mps.toFixed(2)||'0.00'} <sub>M/S</sub></strong></div><div><small>TAG / STATUS</small><strong className="tag-status">#{kart?.aruco_id||selected} <span>{kart?.visible?(kart.status!=='RACING'?kart.status:running?'RACING':race?.status==='paused'?'PAUSED':'READY'):'NOT VISIBLE'}</span></strong></div></div><div className="progress-label"><span>LAP PROGRESS</span><b>{Math.round((kart?.progress||0)*100)}%</b></div><div className="progress-bar"><span style={{width:`${(kart?.progress||0)*100}%`}}/></div></div>
         </section>
       </div>

@@ -46,6 +46,7 @@ def main():
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--gui', action='store_true', help='Also open the native Gazebo 3D window.')
     parser.add_argument('--no-open', action='store_true', help='Print the URL without opening a browser.')
+    parser.add_argument('--scenario', choices=('overtakes', 'steady'), default='overtakes')
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('port must be between 1 and 65535')
@@ -73,7 +74,7 @@ def main():
     os.environ.pop('SMASHKART_CALIBRATION', None)
     from backend.main import CARS, PATH
     from run_gazebo_race import prepare_demo
-    generated, _ = prepare_demo(CARS, PATH)
+    generated, _ = prepare_demo(CARS, PATH, args.scenario)
     environment['SMASHKART_CALIBRATION'] = str(generated/'calibration.json')
     subprocess.run(['npm', 'run', 'build'], cwd=ROOT/'frontend', env=environment, check=True)
     url = f'http://127.0.0.1:{args.port}'
@@ -99,7 +100,7 @@ def main():
                     raise RuntimeError('Website did not become ready.')
                 time.sleep(.2)
         driver = subprocess.Popen([sys.executable, 'scripts/run_gazebo_race.py', '--backend', url,
-            '--partition', environment['GZ_PARTITION'], '--seconds', '86400'],
+            '--partition', environment['GZ_PARTITION'], '--scenario', args.scenario, '--seconds', '86400'],
             cwd=ROOT, env=environment, stdout=world_log, stderr=subprocess.STDOUT)
         processes.append(driver)
         print('Starting native Gazebo and its overhead camera…', flush=True)
@@ -122,6 +123,7 @@ def main():
             processes.append(subprocess.Popen(['gz', 'sim', '-g'], cwd=ROOT, env=environment,
                 stdout=gui_log, stderr=subprocess.STDOUT))
         print(f'\nSIMULATION READY: {url}/?view=camera\n'
+              f'Scenario: {args.scenario}. Watch the timing tower as cars pass.\n'
               'Four native Gazebo tags → camera → OpenCV → checkpoints/laps → leaderboard.\n'
               'Use Camera / Track map, Pause, Resume race and Reset on the website.\n'
               'Allow about 60 seconds for every car to complete a validated lap.\n'

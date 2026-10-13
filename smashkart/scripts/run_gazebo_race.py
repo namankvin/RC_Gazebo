@@ -29,38 +29,46 @@ def box(parent, name, pose, size, color):
     for field in ('ambient', 'diffuse', 'emissive'): element(material, field, color)
 
 
-def build_world(cars, output):
+def build_world(cars, output, scenario='steady'):
     tree = ET.parse(ROOT.parent / 'worlds/track_world.sdf')
     world = tree.getroot().find('world'); world.set('name', 'smashkart_race_world')
+    overtakes = scenario == 'overtakes'
+    if overtakes:
+        camera = world.find(".//sensor[@type='camera']/camera")
+        camera.find('horizontal_fov').text = '1.75'
+        camera.find('image/width').text = '1600'
+        camera.find('image/height').text = '1280'
     dictionary = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
     for car in cars:
         model = element(world, 'model'); model.set('name', f"kart_{car['id']}")
         element(model, 'static', 'true')
         element(model, 'pose', f"0 0 {TAG_HEIGHT} 0 0 0")
         link = element(model, 'link'); link.set('name', 'tag_link')
-        box(link, 'white_board', '0 0 -0.005 0 0 0', '.43 .43 .01', '1 1 1 1')
+        board, cell = (.24, .20/6) if overtakes else (.43, .055)
+        box(link, 'white_board', '0 0 -0.005 0 0 0', f'{board} {board} .01', '1 1 1 1')
         marker = cv2.aruco.generateImageMarker(dictionary, car['aruco_id'], 6)
         for row in range(6):
             for col in range(6):
                 if marker[row, col] == 0:
-                    box(link, f'cell_{row}_{col}', f'{(col-2.5)*.055} {(2.5-row)*.055} .001 0 0 0',
-                        '.055 .055 .002', '0 0 0 1')
+                    box(link, f'cell_{row}_{col}', f'{(col-2.5)*cell} {(2.5-row)*cell} .001 0 0 0',
+                        f'{cell} {cell} .002', '0 0 0 1')
     tree.write(output, encoding='unicode', xml_declaration=True)
 
 
 TAG_HEIGHT = .4  # All tags on one known plane above the raised crossover.
 
 
-def prepare_demo(cars, path):
+def prepare_demo(cars, path, scenario='steady'):
     generated = ROOT/'data/generated/gazebo-race'
     generated.mkdir(parents=True, exist_ok=True)
-    build_world(cars, generated/'world.sdf')
+    build_world(cars, generated/'world.sdf', scenario)
     # Virtual pinhole calibration at the tag plane; not physical calibration.
-    focal = 1280/(2*math.tan(2.1/2))
+    width, height, fov = (1600, 1280, 1.75) if scenario == 'overtakes' else (1280, 720, 2.1)
+    focal = width/(2*math.tan(fov/2))
     scale = focal/(3.6576-TAG_HEIGHT-.002)
-    left, top = 640-path.dimensions[0]*scale/2, 360-path.dimensions[1]*scale/2
-    calibration = dict(camera_points=[[left,top],[1280-left,top],[1280-left,720-top],[left,720-top]],
-        track_points=[[0,0],[1,0],[1,1],[0,1]],frame_size=[1280,720])
+    left, top = width/2-path.dimensions[0]*scale/2, height/2-path.dimensions[1]*scale/2
+    calibration = dict(camera_points=[[left,top],[width-left,top],[width-left,height-top],[left,height-top]],
+        track_points=[[0,0],[1,0],[1,1],[0,1]],frame_size=[width,height])
     (generated/'calibration.json').write_text(json.dumps(calibration,indent=2)+'\n')
     return generated, calibration
 
@@ -77,10 +85,11 @@ def pose_worker(commands, replies, partition):
         positions = commands.get()
         if positions is None: return
         success = True
-        for car_id, x, y in positions:
+        for car_id, x, y, yaw in positions:
             pose = Pose(); pose.name = f'kart_{car_id}'
             pose.position.x, pose.position.y, pose.position.z = x, y, TAG_HEIGHT
-            pose.orientation.w = 1
+            pose.orientation.w = math.cos(yaw/2)
+            pose.orientation.z = math.sin(yaw/2)
             ok, result = node.request('/world/smashkart_race_world/set_pose',pose,Pose,Boolean,1000)
             if not ok or not result.data:
                 success = False; break
@@ -92,6 +101,7 @@ def main():
     parser.add_argument('--seconds', type=float, default=65)
     parser.add_argument('--partition', default='smashkart-race')
     parser.add_argument('--backend', help='Optional URL: synchronize motion with its Gazebo race clock.')
+    parser.add_argument('--scenario', choices=('steady', 'overtakes'), default='steady')
     parser.add_argument('--verify', action='store_true', help='Require camera detections and validated laps.')
     args = parser.parse_args()
     if not math.isfinite(args.seconds) or args.seconds <= 0: parser.error('seconds must be positive')
@@ -103,18 +113,22 @@ def main():
     from backend.inputs.gazebo_input import GazeboInput
     from backend.inputs.vision_demo import VisionDemoInput
     from backend.race.race_engine import RaceEngine
-    generated, calibration = prepare_demo(CARS, PATH)
+    from backend.inputs.overtake_demo import OvertakeDemoInput
+    generated, calibration = prepare_demo(CARS, PATH, args.scenario)
     source = GazeboInput(CARS,calibration)
     context = multiprocessing.get_context('spawn')
     commands, replies = context.Queue(), context.Queue()
     worker = context.Process(target=pose_worker,args=(commands,replies,args.partition),daemon=True)
     worker.start()
-    simulator = VisionDemoInput(CARS,PATH).simulator
+    def make_simulator():
+        return OvertakeDemoInput(CARS,PATH) if args.scenario == 'overtakes' else VisionDemoInput(CARS,PATH).simulator
+    simulator = make_simulator()
     engine = RaceEngine(CARS,PATH)
     log = (ROOT/'verification/gazebo-race.log').open('w')
     process = subprocess.Popen(['gz','sim','-r','-s',str(generated/'world.sdf')],stdout=log,stderr=subprocess.STDOUT)
     def move(positions):
-        commands.put([(car.id,float((car.x-.5)*PATH.dimensions[0]),float((.5-car.y)*PATH.dimensions[1])) for car in positions])
+        commands.put([(car.id,float((car.x-.5)*PATH.dimensions[0]),float((.5-car.y)*PATH.dimensions[1]),
+            -math.radians(car.heading) if args.scenario == 'overtakes' else 0) for car in positions])
         return replies.get(timeout=10)
     try:
         deadline = time.monotonic()+30
@@ -139,7 +153,7 @@ def main():
                     state=json.load(response)
                 if state['source']=='gazebo':
                     if state['race_time']<previous_race:
-                        simulator=VisionDemoInput(CARS,PATH).simulator
+                        simulator=make_simulator()
                     race_time=state['race_time']; dt=max(0,race_time-previous_race)
                     previous_race=race_time
                 else: dt=0
@@ -160,7 +174,7 @@ def main():
                 camera_output.write_bytes(source.frame_jpeg)
             time.sleep(max(.001,.05-(time.monotonic()-started)))
         rows=engine.snapshot()
-        result=dict(partition=args.partition,seconds=args.seconds,detected_ids=sorted(seen),moving_ids=sorted(moving),
+        result=dict(partition=args.partition,scenario=args.scenario,seconds=args.seconds,detected_ids=sorted(seen),moving_ids=sorted(moving),
             frames_with_detections=frames,cars=rows,kinematic=True,vehicle_physics=False)
         report = generated/'browser-run-results.json' if args.backend else ROOT/'verification/gazebo-race-results.json'
         report.write_text(json.dumps(result,indent=2)+'\n')

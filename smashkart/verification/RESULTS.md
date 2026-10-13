@@ -1,5 +1,31 @@
 # Verification
 
+## Visible overtaking scenario — 13 October 2026
+
+- The one-command Gazebo launcher now defaults to `--scenario overtakes`.
+  Four cars alternate pace with lateral offsets ±0.14 m. Smaller tags and a
+  1600×1280 camera make side-by-side passes detectable without changing the
+  sample mask or race-validation settings. `--scenario steady` preserves the
+  previous widely spaced motion.
+- **47 Python tests passed**, including deterministic reset/pause behavior,
+  mask-valid overtaking motion, different orders/leaders and valid timed laps.
+  Evidence: `overtakes-python-tests.txt`. Production typecheck/build passed:
+  `overtakes-build.txt`.
+- Native camera/browser verification observed Kart 3 passing Kart 4 at 7.63 s
+  and Kart 2 passing Kart 4 at 14.25 s, with three different leaderboard orders
+  and two leaders. Checked rendered ranking, the Recent overtakes panel and its
+  clearing on Reset: `overtakes-browser-results.json`, `overtakes-before.png`,
+  `overtakes-after.png`, `overtakes-feed.png`.
+- The pass panel reports nearby, forward, continuously tracked rank reversals.
+  It does not alter race ordering or announce partial-lap resets/reacquisition.
+- Full native browser regression passed: all four cars earned valid laps and
+  positive last/best timing by 57.83 s; ranking, pause/resume and reset/restart
+  passed. Evidence: `overtakes-native-laps.json`, `overtakes-laps.png`.
+- Existing dashboard end-to-end checks passed, including responsive rendering
+  and normal simulated races. No JavaScript page errors were captured.
+- Test services were stopped to free port 8000 for the user's own launch.
+  See `../SIMULATION.md` for the commands and demo limitations.
+
 ## Repeatable live simulation — 12 October 2026
 
 - Added and ran `scripts/run_simulation.sh`: native ARM Node selection, frontend

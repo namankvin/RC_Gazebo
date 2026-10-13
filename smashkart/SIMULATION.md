@@ -18,6 +18,18 @@ native Node 22+ from PATH or your NVM installations, avoiding the Rosetta/ARM
 Rollup mismatch encountered earlier. It uses a separate transport partition and
 generated calibration profile, preserving saved input calibration profiles.
 
+The default **overtakes** scenario starts the cars closer together, with
+alternating pace cycles and two lateral offsets. Cars pass beside each other,
+the timing tower reorders from camera-tracked progress, and **Recent overtakes**
+shows messages such as “K03 passed K04”. Watch for position changes in the first
+20 seconds. The pattern repeats, and Reset → Start race replays it.
+
+To use the previous widely spaced scenario instead:
+
+```sh
+./scripts/run_simulation.sh --gui --scenario steady
+```
+
 ## What you should see
 
 1. **GAZEBO CONNECTED**, a running clock, and four black/white tags moving over
@@ -79,6 +91,7 @@ cd ~/RC_Gazebo/smashkart
 .venv/bin/python -m pytest -q
 cd frontend
 npm run test:simulation
+npm run test:overtakes
 ```
 
 Use native Node/npm (`nvm use 24` on this Mac) if your shell selects Rosetta Node.
@@ -87,6 +100,9 @@ For another port, prefix the browser test with
 let it finish before using the controls yourself. It verifies moving detections,
 all four validated laps and positive timing, ranking, pause/resume and reset/restart.
 Reports and screenshots are saved under `verification/simulation-*`.
+The overtakes test separately checks multiple nearby passes, a lead change,
+different leaderboard orders, the pass messages and their clearing on Reset.
+Run it against the default overtakes scenario; its evidence is `verification/overtakes-*`.
 
 Requires the existing Python environment, frontend npm dependencies, Gazebo Sim 8
 and matching Python `gz.transport13` / `gz.msgs10` bindings. See
@@ -98,6 +114,8 @@ This verifies camera/race software with scripted kinematic tag boards. Wheel
 dynamics, collisions and autonomous driving are outside this demo. Virtual
 calibration assumes a known tag plane; physical camera calibration, road width
 and real bridge height effects still require field testing.
+The overtakes camera uses 1600×1280 frames to keep the smaller passing tags
+readable. This does not change the sample track mask or race-validation thresholds.
 
 The interactive driver's latest camera snapshot and any completed run report
 stay in ignored `data/generated/gazebo-race/`, so running the demo does not
