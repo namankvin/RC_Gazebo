@@ -1,290 +1,141 @@
-import cv2
-import numpy as np
+import cv2, numpy as np
 from pathlib import Path
-
-# ---------------- CONFIGURATION ----------------
-
-TRACK_DIR = Path(__file__).resolve().parent
-
-CAMERA_INDEX = 1  # Use your working OV9281 index
-CAR_IDS = [6, 5]
-
-# Colors are BGR in OpenCV
-CAR_COLORS = {
-    6: (255, 0, 0),    # Blue
-    5: (0, 255, 255)   # Yellow
+P=Path(__file__).resolve().parent; CAMERA_INDEX=0
+CAM_W,CAM_H=1920,1080
+PARALLAX_FACTOR=1.0-(0.394/12.0)
+MIN_CAR_AREA_PX=800; MAX_CAR_AREA_PX=9000
+CAR_CONFIGS = {
+    "Car 1 Red": {
+        "ranges": [
+            # Standard Red (lower hue band)
+            (np.array([0, 50, 70]), np.array([12, 255, 255])),
+            # Standard Red (upper hue wrap-around band)
+            (np.array([165, 50, 70]), np.array([179, 255, 255])),
+            # Flashlight / highlight shift (orange/yellow deflection sampled at H=29)
+            (np.array([13, 30, 90]), np.array([36, 255, 255])),
+        ],
+        "color": (0, 0, 255),
+    },
+    "Car 2 Blue": {
+        "ranges": [
+            # Unified normal, flashlight (H=90, V=255), and shadow (H=96, V=198)
+            (np.array([80, 65, 110]), np.array([105, 255, 255])),
+        ],
+        "color": (255, 0, 0),
+    },
+    "Car 3 Green": {
+        "ranges": [
+            # Unified normal (H=59), shadow (H=57), and flashlight
+            (np.array([46, 55, 85]), np.array([72, 255, 255])),
+        ],
+        "color": (0, 255, 0),
+    },
 }
 
-# ---------------- LOAD TRACK DATA ----------------
+def open_camera(index):
+    cap=cv2.VideoCapture(index,cv2.CAP_DSHOW)
+    if not cap.isOpened(): raise RuntimeError("Camera unavailable")
+    cap.set(cv2.CAP_PROP_FOURCC,cv2.VideoWriter_fourcc(*'MJPG'))
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH,1920); cap.set(cv2.CAP_PROP_FRAME_HEIGHT,1080); cap.set(cv2.CAP_PROP_FPS,30)
+    cap.set(cv2.CAP_PROP_AUTO_WB,0); cap.set(cv2.CAP_PROP_WB_TEMPERATURE,5500); cap.set(cv2.CAP_PROP_BRIGHTNESS,100)
+    return cap
+def detect_blobs(frame,hsv,kernel):
+    found=[]
+    for name,cfg in CAR_CONFIGS.items():
+        combined=np.zeros(hsv.shape[:2],np.uint8)
+        for lower,upper in cfg["ranges"]: combined=cv2.bitwise_or(combined,cv2.inRange(hsv,lower,upper))
+        combined=cv2.morphologyEx(combined,cv2.MORPH_OPEN,kernel)
+        combined=cv2.morphologyEx(combined,cv2.MORPH_CLOSE,kernel)
+        contours,_=cv2.findContours(combined,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+        valid=[c for c in contours if MIN_CAR_AREA_PX<=cv2.contourArea(c)<=MAX_CAR_AREA_PX]
+        if valid:
+            c=max(valid,key=cv2.contourArea); m=cv2.moments(c)
+            if m["m00"]:
+                u=m["m10"]/m["m00"]; v=m["m01"]/m["m00"]
+                found.append((name,cfg,(u,v),c))
+    return found
+ref=cv2.imread(str(P/"track_reference.png")); mask=cv2.imread(str(P/"track_mask.png"),0)
+H=np.load(P/"perspective_matrix.npy"); line=np.load(P/"dense_centerline.npy"); cum=np.load(P/"cumulative_distance.npy"); length=float(np.load(P/"lap_length.npy"))
+if ref is None or mask is None or length<=0: raise ValueError("Missing track assets")
+h,w=mask.shape; kernel=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5)); cap=open_camera(CAMERA_INDEX)
 
-reference = cv2.imread(
-    str(TRACK_DIR / "track_reference.png")
-)
+# 4 Checkpoints: 25%, 50%, 75%, 100%
+CHECKPOINTS = [
+    {"pct": 25.0, "label": "CP1: 25%", "color": (0, 255, 255)},        # Yellow
+    {"pct": 50.0, "label": "CP2: 50%", "color": (0, 165, 255)},        # Orange
+    {"pct": 75.0, "label": "CP3: 75%", "color": (255, 0, 255)},        # Magenta
+    {"pct": 100.0, "label": "FINISH: 100%", "color": (255, 255, 255)}, # White
+]
+H_inv = np.linalg.inv(H)
+GATE_W = 32.0
+cp_overlays = []
+N_LINE = len(line)
+for cp in CHECKPOINTS:
+    target_d = (cp["pct"] % 100.0) / 100.0 * length
+    idx = int(np.argmin(np.abs(cum - target_d)))
+    center = line[idx]
+    t = line[(idx + 10) % N_LINE] - line[(idx - 10) % N_LINE]
+    t_len = float(np.hypot(t[0], t[1]))
+    norm = np.array([-t[1] / t_len, t[0] / t_len]) if t_len > 0 else np.array([0., 1.])
+    p1_tr = center - norm * GATE_W
+    p2_tr = center + norm * GATE_W
+    pts_tr = np.array([[[center[0], center[1]]], [[p1_tr[0], p1_tr[1]]], [[p2_tr[0], p2_tr[1]]]], dtype=np.float32)
+    pts_cam = cv2.perspectiveTransform(pts_tr, H_inv)
+    cp_overlays.append({
+        "label": cp["label"], "color": cp["color"],
+        "c_tr": (int(round(center[0])), int(round(center[1]))),
+        "gate_tr": ((int(round(p1_tr[0])), int(round(p1_tr[1]))), (int(round(p2_tr[0])), int(round(p2_tr[1])))),
+        "c_cam": (int(round(pts_cam[0, 0, 0])), int(round(pts_cam[0, 0, 1]))),
+        "gate_cam": ((int(round(pts_cam[1, 0, 0])), int(round(pts_cam[1, 0, 1]))),
+                     (int(round(pts_cam[2, 0, 0])), int(round(pts_cam[2, 0, 1])))),
+    })
 
-mask = cv2.imread(
-    str(TRACK_DIR / "track_mask.png"),
-    cv2.IMREAD_GRAYSCALE
-)
+def draw_checkpoints_cam(img):
+    for cp in cp_overlays:
+        cv2.line(img, cp["gate_cam"][0], cp["gate_cam"][1], cp["color"], 3)
+        cx, cy = cp["c_cam"]
+        cv2.circle(img, (cx, cy), 6, (0, 0, 0), -1)
+        cv2.circle(img, (cx, cy), 4, cp["color"], -1)
+        if 0 <= cx < CAM_W and 0 <= cy < CAM_H:
+            cv2.putText(img, cp["label"], (cx + 8, cy - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3)
+            cv2.putText(img, cp["label"], (cx + 8, cy - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.55, cp["color"], 2)
 
-matrix = np.load(
-    TRACK_DIR / "perspective_matrix.npy"
-)
-
-centerline = np.load(
-    TRACK_DIR / "dense_centerline.npy"
-)
-
-cumulative = np.load(
-    TRACK_DIR / "cumulative_distance.npy"
-)
-
-lap_length = float(
-    np.load(TRACK_DIR / "lap_length.npy")
-)
-
-if reference is None or mask is None:
-    raise FileNotFoundError("Track image or mask missing")
-
-if reference.shape[:2] != mask.shape:
-    raise ValueError("Track image and mask sizes differ")
-
-if len(centerline) != len(cumulative):
-    raise ValueError("Centerline data lengths differ")
-
-if lap_length <= 0:
-    raise ValueError("Invalid lap length")
-
-height, width = mask.shape
-
-# ---------------- ARUCO DETECTOR ----------------
-
-dictionary = cv2.aruco.getPredefinedDictionary(
-    cv2.aruco.DICT_4X4_50
-)
-
-parameters = cv2.aruco.DetectorParameters()
-
-detector = cv2.aruco.ArucoDetector(
-    dictionary,
-    parameters
-)
-
-# ---------------- CAMERA ----------------
-
-cap = cv2.VideoCapture(
-    CAMERA_INDEX,
-    cv2.CAP_DSHOW
-)
-
-if not cap.isOpened():
-    raise RuntimeError("Cannot open OV9281 camera")
-
-# ---------------- MAIN LOOP ----------------
-
-print("Live tracking started")
-print("Tracking ArUco IDs:", CAR_IDS)
-print("Press Q to quit")
+# Pre-render static base track with centerline and checkpoint gates
+base_track = ref.copy()
+cv2.polylines(base_track, [line.astype(np.int32)], True, (255, 255, 0), 2)
+for cp in cp_overlays:
+    cv2.line(base_track, cp["gate_tr"][0], cp["gate_tr"][1], cp["color"], 3)
+    tx, ty = cp["c_tr"]
+    cv2.circle(base_track, (tx, ty), 6, (0, 0, 0), -1)
+    cv2.circle(base_track, (tx, ty), 4, cp["color"], -1)
+    cv2.putText(base_track, cp["label"], (tx + 8, ty - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3)
+    cv2.putText(base_track, cp["label"], (tx + 8, ty - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, cp["color"], 1)
 
 while True:
-
-    ret, frame = cap.read()
-
-    if not ret:
-        print("Camera frame failed")
-        break
-
-    # Detect all visible ArUco markers
-    corners, ids, rejected = detector.detectMarkers(frame)
-
-    camera_display = frame.copy()
-    track_display = reference.copy()
-
-    # Draw centerline on track
-    cv2.polylines(
-        track_display,
-        [centerline.astype(np.int32)],
-        True,
-        (0, 0, 255),
-        2
-    )
-
-    detected_cars = set()
-
-    if ids is not None:
-
-        cv2.aruco.drawDetectedMarkers(
-            camera_display,
-            corners,
-            ids
-        )
-
-        for marker_corners, marker_id in zip(
-            corners, ids.flatten()
-        ):
-
-            marker_id = int(marker_id)
-
-            # Ignore corner calibration markers
-            if marker_id not in CAR_IDS:
-                continue
-
-            detected_cars.add(marker_id)
-
-            # Find marker center in camera image
-            points = marker_corners[0]
-            center = np.mean(points, axis=0)
-
-            raw_x, raw_y = center
-
-            # Transform camera coordinates
-            # into reference track coordinates
-            source_point = np.array(
-                [[[raw_x, raw_y]]],
-                dtype=np.float32
-            )
-
-            transformed = cv2.perspectiveTransform(
-                source_point,
-                matrix
-            )
-
-            x, y = transformed[0][0]
-
-            # Round to nearest image pixel
-            px = int(round(float(x)))
-            py = int(round(float(y)))
-
-            color = CAR_COLORS[marker_id]
-
-            # Draw ID on raw camera feed
-            cv2.putText(
-                camera_display,
-                f"Car {marker_id}",
-                (int(raw_x), int(raw_y) - 15),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                color,
-                2
-            )
-
-            # Check if transformed position
-            # is inside reference image
-            if not (0 <= px < width and 0 <= py < height):
-                print(f"Car {marker_id}: OUTSIDE IMAGE")
-                continue
-
-            # Check track mask
-            on_track = mask[py, px] == 255
-
-            if on_track:
-
-                # Find nearest centerline point
-                distances = np.linalg.norm(
-                    centerline - np.array([x, y]),
-                    axis=1
-                )
-
-                nearest_index = int(
-                    np.argmin(distances)
-                )
-
-                progress = (
-                    cumulative[nearest_index]
-                    / lap_length
-                ) * 100
-
-                status = "ON TRACK"
-
-                # Mark nearest centerline point
-                nearest = tuple(
-                    np.round(
-                        centerline[nearest_index]
-                    ).astype(int)
-                )
-
-                cv2.circle(
-                    track_display,
-                    nearest,
-                    4,
-                    (0, 0, 255),
-                    -1
-                )
-
-                cv2.line(
-                    track_display,
-                    (px, py),
-                    nearest,
-                    color,
-                    1
-                )
-
-            else:
-                progress = None
-                status = "OFF TRACK"
-
-            # Draw car position on reference image
-            cv2.circle(
-                track_display,
-                (px, py),
-                7,
-                color,
-                -1
-            )
-
-            label = (
-                f"Car {marker_id}: {progress:.1f}%"
-                if progress is not None
-                else f"Car {marker_id}: OFF TRACK"
-            )
-
-            cv2.putText(
-                track_display,
-                label,
-                (px + 12, py - 12),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.5,
-                color,
-                2
-            )
-
-            print(
-                f"Car {marker_id} | "
-                f"Position: ({px}, {py}) | "
-                f"{status} | "
-                f"Progress: "
-                f"{progress:.2f}%"
-                if progress is not None
-                else
-                f"Car {marker_id} | "
-                f"Position: ({px}, {py}) | "
-                f"{status}"
-            )
-
-    # Show missing car status
-    for car_id in CAR_IDS:
-        if car_id not in detected_cars:
-            cv2.putText(
-                track_display,
-                f"Car {car_id}: NOT DETECTED",
-                (20, 40 + car_id * 25),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.5,
-                CAR_COLORS[car_id],
-                2
-            )
-
-    cv2.imshow(
-        "OV9281 Camera",
-        camera_display
-    )
-
-    cv2.imshow(
-        "Live Track Mapping",
-        track_display
-    )
-
-    if cv2.waitKey(1) & 0xFF == ord("q"):
-        break
-
-cap.release()
-cv2.destroyAllWindows()
+    ok, frame = cap.read()
+    if not ok: print("Frame failed"); break
+    if frame.shape[1] != CAM_W or frame.shape[0] != CAM_H:
+        print("WARNING actual camera frame is not 1920x1080")
+    draw_checkpoints_cam(frame)
+    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    track = base_track.copy()
+    for name, cfg, (u, v), contour in detect_blobs(frame, hsv, kernel):
+        # Roof centroid -> estimated ground-plane point
+        ug = CAM_W / 2 + (u - CAM_W / 2) * PARALLAX_FACTOR
+        vg = CAM_H / 2 + (v - CAM_H / 2) * PARALLAX_FACTOR
+        pt = np.array([[[ug, vg]]], np.float32)
+        x, y = cv2.perspectiveTransform(pt, H)[0, 0]
+        px, py = int(round(x)), int(round(y))
+        if not (0 <= px < w and 0 <= py < h): continue
+        cv2.drawContours(frame, [contour], -1, cfg["color"], 2)
+        status = "OFF TRACK"
+        if mask[py, px] == 255:
+            idx = int(np.argmin(np.sum((line - [x, y]) ** 2, axis=1)))
+            progress = cum[idx] / length * 100
+            status = f"{progress:.1f}%"
+        cv2.circle(track, (px, py), 8, cfg["color"], -1)
+        cv2.putText(track, f"{name}: {status}", (px + 10, py - 10), cv2.FONT_HERSHEY_SIMPLEX, .55, cfg["color"], 2)
+    cv2.imshow("HSV camera 960x540", cv2.resize(frame, (960, 540)))
+    cv2.imshow("Mapped track 1260x700", cv2.resize(track, (1260, 700)))
+    if cv2.waitKey(1) & 0xFF == ord('q'): break
+cap.release(); cv2.destroyAllWindows()

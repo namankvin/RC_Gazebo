@@ -1,7 +1,7 @@
 
 import cv2
 
-CAMERA_INDEX = 1  # Replace with your detected camera index
+CAMERA_INDEX = 0  # Replace with your detected camera index
 
 cap = cv2.VideoCapture(CAMERA_INDEX, cv2.CAP_DSHOW)
 

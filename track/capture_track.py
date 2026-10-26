@@ -1,143 +1,37 @@
-
-import cv2
-import numpy as np
-import os
-
-# Change this to the working OV9281 camera index
-CAMERA_INDEX = 1
-
-# Output image size
-OUTPUT_SIZE = 1000
-
-# ArUco dictionary
-dictionary = cv2.aruco.getPredefinedDictionary(
-    cv2.aruco.DICT_4X4_50
-)
-
-detector_params = cv2.aruco.DetectorParameters()
-detector = cv2.aruco.ArucoDetector(
-    dictionary, detector_params
-)
-
-# Create output folder
-os.makedirs("track", exist_ok=True)
-
-cap = cv2.VideoCapture(CAMERA_INDEX, cv2.CAP_DSHOW)
-
-if not cap.isOpened():
-    raise RuntimeError("Camera could not be opened")
-
-print("Press S to save corrected track image")
-print("Press Q to quit")
-
+import cv2, numpy as np
+from pathlib import Path
+P=Path(__file__).resolve().parent; CAMERA_INDEX=0
+WARP_W,WARP_H=1800,1000; PAD=40
+def open_camera(index):
+    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+    if not cap.isOpened(): raise RuntimeError("Camera could not open")
+    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+    cap.set(cv2.CAP_PROP_FPS, 30)
+    cap.set(cv2.CAP_PROP_AUTO_WB, 0)
+    cap.set(cv2.CAP_PROP_WB_TEMPERATURE, 5500)
+    cap.set(cv2.CAP_PROP_BRIGHTNESS, 100)
+    return cap
+params=cv2.aruco.DetectorParameters(); params.cornerRefinementMethod=cv2.aruco.CORNER_REFINE_SUBPIX
+d=cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50); det=cv2.aruco.ArucoDetector(d,params)
+cap=open_camera(CAMERA_INDEX); H=None; warped=None
 while True:
-    ret, frame = cap.read()
-
-    if not ret:
-        print("Failed to capture frame")
-        break
-
-    corners, ids, rejected = detector.detectMarkers(frame)
-
-    display = frame.copy()
-
+    ok,frame=cap.read()
+    if not ok: break
+    view=frame.copy(); corners,ids,_=det.detectMarkers(frame)
+    H=None
     if ids is not None:
-        cv2.aruco.drawDetectedMarkers(
-            display, corners, ids
-        )
-
-        detected = {}
-
-        for marker_corners, marker_id in zip(
-            corners, ids.flatten()
-        ):
-            points = marker_corners[0]
-
-            center = np.mean(points, axis=0)
-
-            detected[int(marker_id)] = center
-
-            x, y = center.astype(int)
-
-            cv2.circle(
-                display, (x, y), 5,
-                (0, 255, 0), -1
-            )
-
-            cv2.putText(
-                display,
-                f"ID {marker_id}: ({x},{y})",
-                (x + 10, y - 10),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.5,
-                (0, 255, 0),
-                2
-            )
-
-        required_ids = [0, 1, 2, 3]
-
-        if all(i in detected for i in required_ids):
-
-            # Marker center positions
-            src_points = np.float32([
-                detected[0],  # Top-left
-                detected[1],  # Top-right
-                detected[2],  # Bottom-right
-                detected[3]   # Bottom-left
-            ])
-
-            dst_points = np.float32([
-                [0, 0],
-                [OUTPUT_SIZE - 1, 0],
-                [OUTPUT_SIZE - 1, OUTPUT_SIZE - 1],
-                [0, OUTPUT_SIZE - 1]
-            ])
-
-            matrix = cv2.getPerspectiveTransform(
-                src_points, dst_points
-            )
-
-            corrected = cv2.warpPerspective(
-                frame,
-                matrix,
-                (OUTPUT_SIZE, OUTPUT_SIZE)
-            )
-
-            cv2.imshow(
-                "Corrected Track",
-                corrected
-            )
-
-            if cv2.waitKey(1) & 0xFF == ord('s'):
-
-                cv2.imwrite(
-                    "track/track_reference.png",
-                    corrected
-                )
-
-                np.save(
-                    "track/perspective_matrix.npy",
-                    matrix
-                )
-
-                print("Track reference saved!")
-                print("Perspective matrix saved!")
-
-        else:
-            cv2.putText(
-                display,
-                "Waiting for all 4 markers...",
-                (20, 40),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (0, 0, 255),
-                2
-            )
-
-    cv2.imshow("OV9281 Live Feed", display)
-
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
-
-cap.release()
-cv2.destroyAllWindows()
+        cv2.aruco.drawDetectedMarkers(view,corners,ids)
+        found={int(i):c[0].mean(axis=0) for c,i in zip(corners,ids.flatten())}
+        if all(i in found for i in range(4)):
+            src=np.float32([found[i] for i in [0,1,2,3]])
+            dst=np.float32([[PAD,PAD],[WARP_W-1-PAD,PAD],[WARP_W-1-PAD,WARP_H-1-PAD],[PAD,WARP_H-1-PAD]])
+            H=cv2.getPerspectiveTransform(src,dst); warped=cv2.warpPerspective(frame,H,(WARP_W,WARP_H))
+            cv2.imshow("Warp preview 1260x700",cv2.resize(warped,(1260,700)))
+    cv2.imshow("Static tags 960x540",cv2.resize(view,(960,540)))
+    key=cv2.waitKey(1)&0xFF
+    if key==ord('s') and H is not None:
+        cv2.imwrite(str(P/"track_reference.png"),warped); np.save(P/"perspective_matrix.npy",H); print("Reference + homography saved")
+    if key==ord('q'): break
+cap.release();cv2.destroyAllWindows()
