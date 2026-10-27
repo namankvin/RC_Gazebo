@@ -1,141 +1,178 @@
-import cv2, numpy as np
+"""
+track/live_tracking.py - Live OpenCV Tracking Node (Right Half Live Zone) & ESP32 5-Value UDP Streamer
+======================================================================================================
+This script runs continuously during race sessions.
+It tracks colored car roofs in the Right Half (Live Zone), applies roof parallax correction,
+converts pixel coordinates to real-world metric coordinates (x, y), calculates linear speeds (vx, vy),
+and computes angular velocity (omega).
+It packages these 5 values into a JSON UDP packet and transmits them at ~30 Hz directly to
+each car's on-board ESP32 Kalman filter.
+"""
+
+import cv2
+import json
+import socket
+import time
+import numpy as np
 from pathlib import Path
-P=Path(__file__).resolve().parent; CAMERA_INDEX=0
-CAM_W,CAM_H=1920,1080
-PARALLAX_FACTOR=1.0-(0.394/12.0)
-MIN_CAR_AREA_PX=800; MAX_CAR_AREA_PX=9000
-CAR_CONFIGS = {
-    "Car 1 Red": {
-        "ranges": [
-            # Standard Red (lower hue band)
-            (np.array([0, 50, 70]), np.array([12, 255, 255])),
-            # Standard Red (upper hue wrap-around band)
-            (np.array([165, 50, 70]), np.array([179, 255, 255])),
-            # Flashlight / highlight shift (orange/yellow deflection sampled at H=29)
-            (np.array([13, 30, 90]), np.array([36, 255, 255])),
-        ],
-        "color": (0, 0, 255),
-    },
-    "Car 2 Blue": {
-        "ranges": [
-            # Unified normal, flashlight (H=90, V=255), and shadow (H=96, V=198)
-            (np.array([80, 65, 110]), np.array([105, 255, 255])),
-        ],
-        "color": (255, 0, 0),
-    },
-    "Car 3 Green": {
-        "ranges": [
-            # Unified normal (H=59), shadow (H=57), and flashlight
-            (np.array([46, 55, 85]), np.array([72, 255, 255])),
-        ],
-        "color": (0, 255, 0),
-    },
+from hybrid_config import (
+    P, CAMERA_INDEX, CAM_W, CAM_H, W, H,
+    CAR_CONFIGS, COLORS, pixel_to_xy, camera
+)
+
+# 1. Load Assets & Homography for Right Half (Live Zone)
+ref = cv2.imread(str(P / 'track_reference.png'))
+if ref is None:
+    raise FileNotFoundError("track_reference.png not found. Run merge_halves.py first.")
+
+# Use H_right.npy if present, fallback to perspective_matrix.npy
+H_right_path = P / 'H_right.npy'
+if H_right_path.exists():
+    Hlive = np.load(H_right_path)
+elif (P / 'perspective_matrix.npy').exists():
+    Hlive = np.load(P / 'perspective_matrix.npy')
+else:
+    raise FileNotFoundError("Homography matrix (H_right.npy) not found. Run capture_halves.py or recalibrate_right.py.")
+
+# Load centerline for display overlay if present
+centerline_path = P / 'dense_centerline.npy'
+if not centerline_path.exists():
+    centerline_path = P / 'centerline_points.npy'
+
+line = np.load(centerline_path) if centerline_path.exists() else None
+
+cap = camera()
+kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+SEAM_X_PX = int(W // 2)
+
+# >>> TODO: REPLACE THIS <<< Measure exact physical heights on your setup:
+ROOF_HEIGHT_M = 0.10      # Physical height of car roof/color patch in metres (e.g. 10 cm = 0.10)
+CAMERA_HEIGHT_M = 3.65    # Vertical height from ground floor to camera lens in metres (e.g. 12 ft = 3.65)
+PARALLAX = 1.0 - (ROOF_HEIGHT_M / CAMERA_HEIGHT_M)
+
+# >>> TODO: REPLACE THIS <<< Assign static IP addresses (or Wi-Fi DHCP reservations) for each of your 3 cars:
+ESP_CAR_IPS = {
+    'Car 1 Red': ('192.168.1.101', 4210),   # Replace with Car 1 ESP32 IP
+    'Car 2 Blue': ('192.168.1.102', 4210),  # Replace with Car 2 ESP32 IP
+    'Car 3 Green': ('192.168.1.103', 4210)  # Replace with Car 3 ESP32 IP
 }
+udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
-def open_camera(index):
-    cap=cv2.VideoCapture(index,cv2.CAP_DSHOW)
-    if not cap.isOpened(): raise RuntimeError("Camera unavailable")
-    cap.set(cv2.CAP_PROP_FOURCC,cv2.VideoWriter_fourcc(*'MJPG'))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH,1920); cap.set(cv2.CAP_PROP_FRAME_HEIGHT,1080); cap.set(cv2.CAP_PROP_FPS,30)
-    cap.set(cv2.CAP_PROP_AUTO_WB,0); cap.set(cv2.CAP_PROP_WB_TEMPERATURE,5500); cap.set(cv2.CAP_PROP_BRIGHTNESS,100)
-    return cap
-def detect_blobs(frame,hsv,kernel):
-    found=[]
-    for name,cfg in CAR_CONFIGS.items():
-        combined=np.zeros(hsv.shape[:2],np.uint8)
-        for lower,upper in cfg["ranges"]: combined=cv2.bitwise_or(combined,cv2.inRange(hsv,lower,upper))
-        combined=cv2.morphologyEx(combined,cv2.MORPH_OPEN,kernel)
-        combined=cv2.morphologyEx(combined,cv2.MORPH_CLOSE,kernel)
-        contours,_=cv2.findContours(combined,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
-        valid=[c for c in contours if MIN_CAR_AREA_PX<=cv2.contourArea(c)<=MAX_CAR_AREA_PX]
-        if valid:
-            c=max(valid,key=cv2.contourArea); m=cv2.moments(c)
-            if m["m00"]:
-                u=m["m10"]/m["m00"]; v=m["m01"]/m["m00"]
-                found.append((name,cfg,(u,v),c))
-    return found
-ref=cv2.imread(str(P/"track_reference.png")); mask=cv2.imread(str(P/"track_mask.png"),0)
-H=np.load(P/"perspective_matrix.npy"); line=np.load(P/"dense_centerline.npy"); cum=np.load(P/"cumulative_distance.npy"); length=float(np.load(P/"lap_length.npy"))
-if ref is None or mask is None or length<=0: raise ValueError("Missing track assets")
-h,w=mask.shape; kernel=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5)); cap=open_camera(CAMERA_INDEX)
+# History dictionary to compute vx, vy, and omega (angular velocity) per car
+car_history = {}
 
-# 4 Checkpoints: 25%, 50%, 75%, 100%
-CHECKPOINTS = [
-    {"pct": 25.0, "label": "CP1: 25%", "color": (0, 255, 255)},        # Yellow
-    {"pct": 50.0, "label": "CP2: 50%", "color": (0, 165, 255)},        # Orange
-    {"pct": 75.0, "label": "CP3: 75%", "color": (255, 0, 255)},        # Magenta
-    {"pct": 100.0, "label": "FINISH: 100%", "color": (255, 255, 255)}, # White
-]
-H_inv = np.linalg.inv(H)
-GATE_W = 32.0
-cp_overlays = []
-N_LINE = len(line)
-for cp in CHECKPOINTS:
-    target_d = (cp["pct"] % 100.0) / 100.0 * length
-    idx = int(np.argmin(np.abs(cum - target_d)))
-    center = line[idx]
-    t = line[(idx + 10) % N_LINE] - line[(idx - 10) % N_LINE]
-    t_len = float(np.hypot(t[0], t[1]))
-    norm = np.array([-t[1] / t_len, t[0] / t_len]) if t_len > 0 else np.array([0., 1.])
-    p1_tr = center - norm * GATE_W
-    p2_tr = center + norm * GATE_W
-    pts_tr = np.array([[[center[0], center[1]]], [[p1_tr[0], p1_tr[1]]], [[p2_tr[0], p2_tr[1]]]], dtype=np.float32)
-    pts_cam = cv2.perspectiveTransform(pts_tr, H_inv)
-    cp_overlays.append({
-        "label": cp["label"], "color": cp["color"],
-        "c_tr": (int(round(center[0])), int(round(center[1]))),
-        "gate_tr": ((int(round(p1_tr[0])), int(round(p1_tr[1]))), (int(round(p2_tr[0])), int(round(p2_tr[1])))),
-        "c_cam": (int(round(pts_cam[0, 0, 0])), int(round(pts_cam[0, 0, 1]))),
-        "gate_cam": ((int(round(pts_cam[1, 0, 0])), int(round(pts_cam[1, 0, 1]))),
-                     (int(round(pts_cam[2, 0, 0])), int(round(pts_cam[2, 0, 1])))),
-    })
+def normalize_angle(angle):
+    while angle > np.pi:
+        angle -= 2 * np.pi
+    while angle < -np.pi:
+        angle += 2 * np.pi
+    return angle
 
-def draw_checkpoints_cam(img):
-    for cp in cp_overlays:
-        cv2.line(img, cp["gate_cam"][0], cp["gate_cam"][1], cp["color"], 3)
-        cx, cy = cp["c_cam"]
-        cv2.circle(img, (cx, cy), 6, (0, 0, 0), -1)
-        cv2.circle(img, (cx, cy), 4, cp["color"], -1)
-        if 0 <= cx < CAM_W and 0 <= cy < CAM_H:
-            cv2.putText(img, cp["label"], (cx + 8, cy - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3)
-            cv2.putText(img, cp["label"], (cx + 8, cy - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.55, cp["color"], 2)
-
-# Pre-render static base track with centerline and checkpoint gates
-base_track = ref.copy()
-cv2.polylines(base_track, [line.astype(np.int32)], True, (255, 255, 0), 2)
-for cp in cp_overlays:
-    cv2.line(base_track, cp["gate_tr"][0], cp["gate_tr"][1], cp["color"], 3)
-    tx, ty = cp["c_tr"]
-    cv2.circle(base_track, (tx, ty), 6, (0, 0, 0), -1)
-    cv2.circle(base_track, (tx, ty), 4, cp["color"], -1)
-    cv2.putText(base_track, cp["label"], (tx + 8, ty - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3)
-    cv2.putText(base_track, cp["label"], (tx + 8, ty - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, cp["color"], 1)
-
-while True:
-    ok, frame = cap.read()
-    if not ok: print("Frame failed"); break
-    if frame.shape[1] != CAM_W or frame.shape[0] != CAM_H:
-        print("WARNING actual camera frame is not 1920x1080")
-    draw_checkpoints_cam(frame)
+def process_and_send_camera_frame(frame):
     hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-    track = base_track.copy()
-    for name, cfg, (u, v), contour in detect_blobs(frame, hsv, kernel):
-        # Roof centroid -> estimated ground-plane point
-        ug = CAM_W / 2 + (u - CAM_W / 2) * PARALLAX_FACTOR
-        vg = CAM_H / 2 + (v - CAM_H / 2) * PARALLAX_FACTOR
-        pt = np.array([[[ug, vg]]], np.float32)
-        x, y = cv2.perspectiveTransform(pt, H)[0, 0]
-        px, py = int(round(x)), int(round(y))
-        if not (0 <= px < w and 0 <= py < h): continue
-        cv2.drawContours(frame, [contour], -1, cfg["color"], 2)
-        status = "OFF TRACK"
-        if mask[py, px] == 255:
-            idx = int(np.argmin(np.sum((line - [x, y]) ** 2, axis=1)))
-            progress = cum[idx] / length * 100
-            status = f"{progress:.1f}%"
-        cv2.circle(track, (px, py), 8, cfg["color"], -1)
-        cv2.putText(track, f"{name}: {status}", (px + 10, py - 10), cv2.FONT_HERSHEY_SIMPLEX, .55, cfg["color"], 2)
-    cv2.imshow("HSV camera 960x540", cv2.resize(frame, (960, 540)))
-    cv2.imshow("Mapped track 1260x700", cv2.resize(track, (1260, 700)))
-    if cv2.waitKey(1) & 0xFF == ord('q'): break
-cap.release(); cv2.destroyAllWindows()
+    active_cars = {}
+    current_time = time.time()
+
+    for name, ranges in CAR_CONFIGS.items():
+        binary = np.zeros(hsv.shape[:2], np.uint8)
+        for lo, hi in ranges:
+            binary |= cv2.inRange(hsv, lo, hi)
+        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
+        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
+        cs, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cs = [c for c in cs if 800 <= cv2.contourArea(c) <= 9000]
+        if not cs:
+            continue
+        
+        m = cv2.moments(max(cs, key=cv2.contourArea))
+        if m['m00'] == 0:
+            continue
+        u = m['m10'] / m['m00']
+        v = m['m01'] / m['m00']
+        
+        # Parallax shift
+        u = CAM_W / 2 + (u - CAM_W / 2) * PARALLAX
+        v = CAM_H / 2 + (v - CAM_H / 2) * PARALLAX
+        
+        # Project through homography to full track pixel coords
+        pts_in = np.float32([[[u, v]]])
+        x_px, y_px = cv2.perspectiveTransform(pts_in, Hlive)[0, 0]
+        
+        # Live Zone Check (Right half: X >= SEAM_X_PX)
+        if x_px >= SEAM_X_PX - 20:
+            x_m, y_m = pixel_to_xy(x_px, y_px)
+            
+            # Compute 5 Values: x, y, vx, vy, omega
+            vx, vy, omega = 0.0, 0.0, 0.0
+            if name in car_history:
+                prev_x, prev_y, prev_theta, prev_t = car_history[name]
+                dt = current_time - prev_t
+                if dt > 1e-4:
+                    vx = (x_m - prev_x) / dt
+                    vy = (y_m - prev_y) / dt
+                    speed = np.hypot(vx, vy)
+                    
+                    # Compute heading and angular rate (omega) if car is moving
+                    if speed > 0.08:
+                        curr_theta = np.arctan2(vy, vx)
+                        d_theta = normalize_angle(curr_theta - prev_theta)
+                        omega = d_theta / dt
+                        car_history[name] = (x_m, y_m, curr_theta, current_time)
+                    else:
+                        car_history[name] = (x_m, y_m, prev_theta, current_time)
+            else:
+                car_history[name] = (x_m, y_m, 0.0, current_time)
+
+            active_cars[name] = (x_m, y_m, vx, vy, omega, x_px, y_px)
+            
+            # Send 5 values packet to ESP32 Kalman Filter via UDP: (x, y, vx, vy, omega)
+            if name in ESP_CAR_IPS:
+                packet = json.dumps({
+                    "car": name,
+                    "x": round(x_m, 4),
+                    "y": round(y_m, 4),
+                    "vx": round(vx, 3),
+                    "vy": round(vy, 3),
+                    "omega": round(omega, 3),
+                    "timestamp": current_time
+                }).encode('utf-8')
+                try:
+                    udp_sock.sendto(packet, ESP_CAR_IPS[name])
+                except Exception:
+                    pass
+
+    return active_cars
+
+if __name__ == '__main__':
+    print("=" * 70)
+    print("OpenCV Live Node Active")
+    print("Tracking Right Half (Live Zone) -> Sending 5 values (x, y, vx, vy, omega) to ESP32")
+    print("Press Q on preview window to quit.")
+    print("=" * 70)
+    
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        
+        cars = process_and_send_camera_frame(frame)
+        view = ref.copy()
+        if line is not None:
+            cv2.polylines(view, [line.astype(np.int32)], True, (0, 0, 255), 2)
+        cv2.line(view, (SEAM_X_PX, 0), (SEAM_X_PX, H), (255, 255, 0), 2)
+        cv2.putText(view, "DEAD ZONE (ESP32 IMU)", (100, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
+        cv2.putText(view, "LIVE ZONE (OpenCV Camera)", (SEAM_X_PX + 100, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+        
+        for name, (xm, ym, vx, vy, omega, x_px, y_px) in cars.items():
+            color = COLORS.get(name, (255, 255, 255))
+            if 0 <= int(x_px) < W and 0 <= int(y_px) < H:
+                cv2.circle(view, (int(x_px), int(y_px)), 9, color, -1)
+                cv2.putText(view, f"{name}: ({xm:.2f},{ym:.2f})m v=({vx:.1f},{vy:.1f})m/s w={omega:.2f}", 
+                            (int(x_px) + 12, int(y_px)), cv2.FONT_HERSHEY_SIMPLEX, 0.38, color, 1)
+                            
+        cv2.imshow("OpenCV Live Node View", cv2.resize(view, (900, 500)))
+        if cv2.waitKey(1) & 0xFF == ord('q'):
+            break
+
+    cap.release()
+    cv2.destroyAllWindows()
