@@ -3,22 +3,39 @@ from pathlib import Path
 P=Path(__file__).resolve().parent
 CAMERA_INDEX=0; CAM_W=1920; CAM_H=1080
 W=1800; H=1000; PX_PER_M=100/0.3048
-# Example ONLY: overwrite with measured centres in metres (x,y)
-TAG_XY={0:(0.,0.),1:(18*.3048,0.),2:(0.,10*.3048),
-        3:(18*.3048,10*.3048),4:(0.,20*.3048),5:(18*.3048,20*.3048)}
-# Physical markers: TL=0, TR=1, BR=2, BL=3
-HALVES = {
-    'right': [0, 1, 2, 3],
-    'left':  [4, 0, 3, 5]
+# Right-Half physical marker coordinates in metres (Origin (0,0) is full-track Top-Left / outer corner of Tunnel)
+# Center seam is at x = 9 ft (2.7432 m). Right edge is at x = 18 ft (5.4864 m).
+TAG_XY = {
+    0: (9.0 * 0.3048, 0.0),           # Center Seam Top
+    1: (18.0 * 0.3048, 0.0),          # Right Top Corner
+    2: (18.0 * 0.3048, 10.0 * 0.3048),# Right Bottom Corner
+    3: (9.0 * 0.3048, 10.0 * 0.3048)  # Center Seam Bottom
 }
+# Only Right Half is observed by camera (Left Half is enclosed Tunnel)
+RIGHT_HALF_TAGS = [0, 1, 2, 3]
+HALVES = {'right': RIGHT_HALF_TAGS}
 
-# Note: 'right/left' labels are arbitrary; example halves split along Y.
-CAR_CONFIGS={
- 'Car 1 Red':[(np.array([0,120,50]),np.array([10,255,255])),
-              (np.array([168,120,50]),np.array([179,255,255]))],
- 'Car 2 Blue':[(np.array([100,120,50]),np.array([128,255,255]))],
- 'Car 3 Green':[(np.array([42,100,50]),np.array([82,255,255]))]}
-COLORS={'Car 1 Red':(0,0,255),'Car 2 Blue':(255,0,0),'Car 3 Green':(0,255,0)}
+# Calibrated from live camera under normal, flashlight, and shadow lighting
+# Calibrated robust HSV profiles (with high-saturation floor-rejection thresholds)
+CAR_CONFIGS = {
+    'Car 1 Red': [
+        # Standard Red (lower hue band)
+        (np.array([0, 80, 70]), np.array([12, 255, 255])),
+        # Standard Red (upper hue wrap-around band)
+        (np.array([166, 80, 70]), np.array([179, 255, 255])),
+        # High-saturation warm highlight/orange shift (S >= 100 strictly rejects wood floor/skin/desk)
+        (np.array([16, 100, 110]), np.array([32, 255, 255])),
+    ],
+    'Car 2 Blue': [
+        # Blue car (S >= 80 strictly rejects white/gray glare)
+        (np.array([82, 80, 90]), np.array([115, 255, 255])),
+    ],
+    'Car 3 Green': [
+        # Green car (S >= 100 strictly rejects ambient green turf/floor which has S <= 85)
+        (np.array([48, 100, 90]), np.array([70, 255, 255])),
+    ]
+}
+COLORS = {'Car 1 Red': (0, 0, 255), 'Car 2 Blue': (255, 0, 0), 'Car 3 Green': (0, 255, 0)}
 def camera():
  cap=cv2.VideoCapture(CAMERA_INDEX,cv2.CAP_DSHOW)
  if not cap.isOpened(): raise RuntimeError('Webcam unavailable')
@@ -34,7 +51,10 @@ def detector():
  return cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50),params)
 def xy_to_pixel(x,y):return np.array([x*PX_PER_M,y*PX_PER_M],dtype=np.float32)
 def pixel_to_xy(px,py):return (float(px / PX_PER_M), float(py / PX_PER_M))
-def make_H(frame, ids_needed):
+def make_H(frame, ids_needed=RIGHT_HALF_TAGS):
+    """Computes perspective homography transform matrix for the Right-Half Camera Zone.
+    Maps markers [0 (TL), 1 (TR), 2 (BR), 3 (BL)] to canvas coordinates [W/2 .. W].
+    """
     corners, ids, _ = detector().detectMarkers(frame)
     if ids is None:
         return None
@@ -43,28 +63,17 @@ def make_H(frame, ids_needed):
     if not all(i in found for i in ids_needed):
         return None
 
-    # Source points in live camera frame (TL, TR, BR, BL)
+    # Source points in live camera frame (TL: Tag 0, TR: Tag 1, BR: Tag 2, BL: Tag 3)
     src = np.float32([found[i] for i in ids_needed])
+    half_W = W / 2.0  # 900 px
 
-    # Determine split position along the width axis (X)
-    half_W = W / 2.0
-
-    # If the tag set belongs to the left half:
-    if ids_needed == HALVES['left']:
-        dst = np.float32([
-            [0, 0],            # Top-Left of Left half
-            [half_W - 1, 0],   # Top-Right of Left half (center seam)
-            [half_W - 1, H-1], # Bottom-Right of Left half (center seam)
-            [0, H - 1]         # Bottom-Left of Left half
-        ])
-    # If the tag set belongs to the right half:
-    else:
-        dst = np.float32([
-            [half_W, 0],       # Top-Left of Right half (center seam)
-            [W - 1, 0],        # Top-Right of Right half
-            [W - 1, H - 1],    # Bottom-Right of Right half
-            [half_W, H - 1]    # Bottom-Left of Right half (center seam)
-        ])
+    # Right Half maps to [half_W .. W]
+    dst = np.float32([
+        [half_W, 0],       # Top-Left: Tag 0 (center seam top)
+        [W - 1, 0],        # Top-Right: Tag 1
+        [W - 1, H - 1],    # Bottom-Right: Tag 2
+        [half_W, H - 1]    # Bottom-Left: Tag 3 (center seam bottom)
+    ])
 
     return cv2.getPerspectiveTransform(src, dst)
 
@@ -80,3 +89,34 @@ def progress_at(x,y,line,cum,length,mask):
  if mask[iy,ix]!=255:return None
  idx=int(np.argmin(np.sum((line-np.array([x,y]))**2,axis=1)))
  return float(cum[idx]/length*100)
+
+import os
+
+# WebSocket Bridge Endpoint (ws://127.0.0.1:8080 / Cloudflare Tunnel)
+API_ENDPOINT = os.getenv('API_ENDPOINT', 'ws://127.0.0.1:8080')
+SEAM_X_PX = int(W // 2)  # 900 px - Boundary dividing Left Half (Tunnel) and Right Half (Camera)
+
+# Tunnel portal coordinates where track centerline crosses the center seam (x=900)
+TUNNEL_PORTALS = {
+    1: {
+        'name': 'Tunnel Portal 1',
+        'enter': {'x': 900.0, 'y': 819.0, 'progress': 7.3},
+        'exit':  {'x': 900.0, 'y': 706.0, 'progress': 9.9},
+    },
+    2: {
+        'name': 'Tunnel Portal 2 (Main Tunnel)',
+        'enter': {'x': 900.0, 'y': 482.0, 'progress': 20.4},
+        'exit':  {'x': 900.0, 'y': 357.0, 'progress': 58.8},
+    }
+}
+
+def load_right_homography():
+    """Load homography for Right Half live camera zone.
+    Prioritizes H_right_live.npy from recalibrate_right.py, then H_right.npy, then perspective_matrix.npy.
+    """
+    candidates = [P / 'H_right_live.npy', P / 'H_right.npy', P / 'perspective_matrix.npy']
+    for cand in candidates:
+        if cand.exists():
+            return np.load(cand), cand.name
+    raise FileNotFoundError("No homography matrix found (checked H_right_live.npy, H_right.npy, perspective_matrix.npy)")
+

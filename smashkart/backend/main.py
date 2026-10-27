@@ -316,7 +316,24 @@ async def camera_frame(raw: bool = False):
 @app.get('/api/telemetry')
 async def telemetry():
     """Camera-to-Vedant handoff: mapped observations before any race validation."""
-    return app.state.race.vision_snapshot()
+    snap = app.state.race.vision_snapshot()
+    if hasattr(app.state.race, 'external_telemetry') and app.state.race.external_telemetry:
+        snap['external_cars'] = app.state.race.external_telemetry
+    return snap
+
+
+@app.post('/api/telemetry')
+async def receive_telemetry(payload: dict | list[dict]):
+    """Receives external telemetry from Right-Half camera tracking."""
+    items = payload if isinstance(payload, list) else [payload]
+    controller = app.state.race
+    if not hasattr(controller, 'external_telemetry'):
+        controller.external_telemetry = {}
+    for item in items:
+        car = item.get('car')
+        if car:
+            controller.external_telemetry[car] = item
+    return {'status': 'ok', 'received': len(items)}
 
 
 @app.websocket('/ws/telemetry')

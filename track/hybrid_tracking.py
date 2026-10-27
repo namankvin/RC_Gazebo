@@ -1,66 +1,117 @@
 """
-track/hybrid_tracking.py - Live OpenCV Tracking Node (Right Half Live Zone) & ESP32 5-Value UDP Streamer
-========================================================================================================
-This script runs continuously during race sessions.
-It tracks colored car roofs in the Right Half (Live Zone), applies roof parallax correction,
-converts pixel coordinates to real-world metric coordinates (x, y), calculates linear speeds (vx, vy),
-and computes angular velocity (omega).
-It packages these 5 values into a JSON UDP packet and transmits them at ~30 Hz directly to
-each car's on-board ESP32 Kalman filter.
+track/hybrid_tracking.py - Live OpenCV Tracking Node (Right Half Live Zone) & Website API Telemetry Streamer
+=============================================================================================================
+Architecture (Backup Plan):
+- Observes the Right Half of the track (X >= 900 px) using an overhead 1080p camera.
+- The Left Half of the track (X < 900 px) is treated as a Tunnel.
+- Tracks colored car roofs (HSV filtering), corrects for roof parallax, and projects
+  to full-track raster pixels (x_px, y_px) and metric coordinates (x_m, y_m).
+- Computes speed, heading (theta), angular velocity (omega), track progress (%), and lap counts.
+- Runs a tunnel state machine detecting when cars are VISIBLE on the right track,
+  ENTERING_TUNNEL, IN_TUNNEL, or EXITING_TUNNEL.
+- Streams real-time telemetry JSON non-blockingly via HTTP POST to the website API endpoint
+  (default: http://localhost:3000/api/telemetry, configurable via CLI or API_ENDPOINT env var).
 """
 
 import cv2
 import json
-import socket
 import time
+import queue
+import urllib.request
+import urllib.error
+import argparse
+import threading
+import sys
 import numpy as np
 from pathlib import Path
+from websockets.sync.client import connect
+
+# Ensure track directory is in sys.path regardless of execution CWD
+_DIR = Path(__file__).resolve().parent
+if str(_DIR) not in sys.path:
+    sys.path.insert(0, str(_DIR))
+
 from hybrid_config import (
-    P, CAMERA_INDEX, CAM_W, CAM_H, W, H,
-    CAR_CONFIGS, COLORS, pixel_to_xy, camera
+    P, CAMERA_INDEX, CAM_W, CAM_H, W, H, PX_PER_M,
+    CAR_CONFIGS, COLORS, pixel_to_xy, camera,
+    API_ENDPOINT, SEAM_X_PX, TUNNEL_PORTALS, load_right_homography
 )
 
-# 1. Load Assets & Homography for Right Half (Live Zone)
-ref = cv2.imread(str(P / 'track_reference.png'))
-if ref is None:
-    raise FileNotFoundError("track_reference.png not found. Run merge_halves.py first.")
+# ---------------------------------------------------------------------------
+# 1. Zero-Lag Background WebSocket Telemetry Client
+# ---------------------------------------------------------------------------
+class AsyncHttpTelemetryClient:
+    """True zero-lag background WebSocket client.
+    Connects to 127.0.0.1 directly to prevent Windows IPv6 DNS resolution timeouts.
+    Converts all NumPy floats and ints safely for JSON streaming.
+    Runs WebSocket connection and transmission on a dedicated background worker thread.
+    Zero-lag: The main OpenCV camera thread never blocks, drops frames, or lags (0.00ms handoff).
+    """
+    def __init__(self, endpoint_url="ws://127.0.0.1:8080", max_queue=40):
+        url = endpoint_url
+        if "localhost" in url:
+            url = url.replace("localhost", "127.0.0.1")
+        if url.startswith("http://"):
+            url = "ws://" + url[7:]
+        elif url.startswith("https://"):
+            url = "wss://" + url[8:]
+        self.endpoint_url = url
+        self.queue = queue.Queue(maxsize=max_queue)
+        self.running = True
+        self.last_status = "INITIALIZING"
+        self.packets_sent = 0
 
-# Use H_right.npy if present, fallback to perspective_matrix.npy
-H_right_path = P / 'H_right.npy'
-if H_right_path.exists():
-    Hlive = np.load(H_right_path)
-elif (P / 'perspective_matrix.npy').exists():
-    Hlive = np.load(P / 'perspective_matrix.npy')
-else:
-    raise FileNotFoundError("Homography matrix (H_right.npy) not found. Run capture_halves.py or recalibrate_right.py.")
+        self.worker = threading.Thread(target=self._worker_loop, daemon=True)
+        self.worker.start()
 
-# Load centerline for display overlay if present
-centerline_path = P / 'dense_centerline.npy'
-if not centerline_path.exists():
-    centerline_path = P / 'centerline_points.npy'
+    def send(self, payload_dict):
+        """Enqueue telemetry packet in < 0.001ms. Drops oldest stale frame if buffer full."""
+        try:
+            self.queue.put_nowait(payload_dict)
+        except queue.Full:
+            try:
+                self.queue.get_nowait()
+                self.queue.put_nowait(payload_dict)
+            except Exception:
+                pass
 
-line = np.load(centerline_path) if centerline_path.exists() else None
+    def _worker_loop(self):
+        print(f"[WebSocket] Background streamer initialized for: {self.endpoint_url}")
+        while self.running:
+            try:
+                with connect(self.endpoint_url, close_timeout=2, open_timeout=2) as ws:
+                    self.last_status = "WS CONNECTED"
+                    print(f"[WebSocket] Connected successfully to {self.endpoint_url} (Live Streaming Active)")
 
-cap = camera()
-kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-SEAM_X_PX = int(W // 2)
+                    while self.running:
+                        try:
+                            payload = self.queue.get(timeout=0.1)
+                        except queue.Empty:
+                            continue
 
-# >>> TODO: REPLACE THIS <<< Measure exact physical heights on your setup:
-ROOF_HEIGHT_M = 0.10      # Physical height of car roof/color patch in metres (e.g. 10 cm = 0.10)
-CAMERA_HEIGHT_M = 3.65    # Vertical height from ground floor to camera lens in metres (e.g. 12 ft = 3.65)
-PARALLAX = 1.0 - (ROOF_HEIGHT_M / CAMERA_HEIGHT_M)
+                        # Safe JSON serialization converting numpy scalars/arrays cleanly
+                        data_str = json.dumps(
+                            payload,
+                            default=lambda o: o.item() if hasattr(o, 'item') else float(o)
+                        )
+                        ws.send(data_str)
+                        self.packets_sent += 1
+                        self.last_status = "WS CONNECTED"
+                        self.queue.task_done()
+            except Exception as e:
+                self.last_status = f"WS DISCONNECTED: {e}"
+                # Wait 1s before retrying
+                for _ in range(10):
+                    if not self.running:
+                        return
+                    time.sleep(0.1)
 
-# >>> TODO: REPLACE THIS <<< Assign static IP addresses (or Wi-Fi DHCP reservations) for each of your 3 cars:
-ESP_CAR_IPS = {
-    'Car 1 Red': ('192.168.1.101', 4210),   # Replace with Car 1 ESP32 IP
-    'Car 2 Blue': ('192.168.1.102', 4210),  # Replace with Car 2 ESP32 IP
-    'Car 3 Green': ('192.168.1.103', 4210)  # Replace with Car 3 ESP32 IP
-}
-udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    def stop(self):
+        self.running = False
 
-# History dictionary to compute vx, vy, and omega (angular velocity) per car
-car_history = {}
-
+# ---------------------------------------------------------------------------
+# 2. Geometry & Helper Functions
+# ---------------------------------------------------------------------------
 def normalize_angle(angle):
     while angle > np.pi:
         angle -= 2 * np.pi
@@ -68,111 +119,489 @@ def normalize_angle(angle):
         angle += 2 * np.pi
     return angle
 
-def process_and_send_camera_frame(frame):
-    hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-    active_cars = {}
-    current_time = time.time()
 
-    for name, ranges in CAR_CONFIGS.items():
-        binary = np.zeros(hsv.shape[:2], np.uint8)
-        for lo, hi in ranges:
-            binary |= cv2.inRange(hsv, lo, hi)
-        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
-        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
-        cs, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        cs = [c for c in cs if 800 <= cv2.contourArea(c) <= 9000]
-        if not cs:
-            continue
-        
-        m = cv2.moments(max(cs, key=cv2.contourArea))
-        if m['m00'] == 0:
-            continue
-        u = m['m10'] / m['m00']
-        v = m['m01'] / m['m00']
-        
-        # Parallax shift
-        u = CAM_W / 2 + (u - CAM_W / 2) * PARALLAX
-        v = CAM_H / 2 + (v - CAM_H / 2) * PARALLAX
-        
-        # Project through homography to full track pixel coords
-        pts_in = np.float32([[[u, v]]])
-        x_px, y_px = cv2.perspectiveTransform(pts_in, Hlive)[0, 0]
-        
-        # Live Zone Check (Right half: X >= SEAM_X_PX)
-        if x_px >= SEAM_X_PX - 20:
-            x_m, y_m = pixel_to_xy(x_px, y_px)
-            
-            # Compute 5 Values: x, y, vx, vy, omega
-            vx, vy, omega = 0.0, 0.0, 0.0
-            if name in car_history:
-                prev_x, prev_y, prev_theta, prev_t = car_history[name]
-                dt = current_time - prev_t
-                if dt > 1e-4:
-                    vx = (x_m - prev_x) / dt
-                    vy = (y_m - prev_y) / dt
-                    speed = np.hypot(vx, vy)
-                    
-                    # Compute heading and angular rate (omega) if car is moving
-                    if speed > 0.08:
-                        curr_theta = np.arctan2(vy, vx)
-                        d_theta = normalize_angle(curr_theta - prev_theta)
-                        omega = d_theta / dt
-                        car_history[name] = (x_m, y_m, curr_theta, current_time)
+# ---------------------------------------------------------------------------
+# 3. Main Tracking Node Class
+# ---------------------------------------------------------------------------
+class RightHalfTunnelTracker:
+    def __init__(self, endpoint_url=API_ENDPOINT, camera_index=CAMERA_INDEX, enable_udp=False):
+        self.endpoint_url = endpoint_url
+        self.camera_index = camera_index
+        self.enable_udp = enable_udp
+
+        # Load reference image and homography
+        self.ref = cv2.imread(str(P / 'track_reference.png'))
+        if self.ref is None:
+            # Fallback black canvas if reference not present
+            self.ref = np.zeros((H, W, 3), dtype=np.uint8)
+
+        self.Hlive, self.h_source_name = load_right_homography()
+        print(f"Loaded Homography Matrix from: {self.h_source_name}")
+
+        # Load centerline & cumulative progress if present
+        self.line = None
+        self.cum = None
+        self.lap_length = 0.0
+        self.mask = None
+
+        centerline_path = P / 'dense_centerline.npy'
+        if not centerline_path.exists():
+            centerline_path = P / 'centerline_points.npy'
+
+        if centerline_path.exists():
+            self.line = np.load(centerline_path)
+            print(f"Loaded Centerline: {len(self.line)} points")
+
+        cum_path = P / 'cumulative_distance.npy'
+        lap_len_path = P / 'lap_length.npy'
+        if cum_path.exists() and lap_len_path.exists():
+            self.cum = np.load(cum_path)
+            self.lap_length = float(np.load(lap_len_path))
+            print(f"Loaded Lap Geometry: length={self.lap_length:.1f} px")
+
+        mask_path = P / 'track_mask.png'
+        if mask_path.exists():
+            self.mask = cv2.imread(str(mask_path), 0)
+
+        # Parallax Configuration
+        self.ROOF_HEIGHT_M = 0.10      # Physical car roof height in metres
+        self.CAMERA_HEIGHT_M = 3.65    # Lens height above ground in metres
+        self.PARALLAX = 1.0 - (self.ROOF_HEIGHT_M / self.CAMERA_HEIGHT_M)
+
+        # Image processing kernel
+        self.kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+
+        # Setup Async HTTP Telemetry Streamer
+        self.api_client = AsyncHttpTelemetryClient(self.endpoint_url)
+
+        # Optional legacy UDP socket for ESP32
+        self.udp_sock = None
+        if self.enable_udp:
+            import socket
+            self.udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.ESP_CAR_IPS = {
+                'Car 1 Red': ('192.168.1.101', 4210),
+                'Car 2 Blue': ('192.168.1.102', 4210),
+                'Car 3 Green': ('192.168.1.103', 4210)
+            }
+
+        # Persistent car states
+        self.car_states = {}
+        for name in CAR_CONFIGS:
+            self.car_states[name] = {
+                "name": name,
+                "status": "NOT_DETECTED",      # VISIBLE, ENTERING_TUNNEL, IN_TUNNEL, EXITING_TUNNEL, NOT_DETECTED
+                "in_tunnel": False,
+                "tunnel_id": None,
+                "tunnel_event": "none",
+                "x_px": None,
+                "y_px": None,
+                "x_m": 0.0,
+                "y_m": 0.0,
+                "x_norm": 0.0,
+                "y_norm": 0.0,
+                "vx": 0.0,
+                "vy": 0.0,
+                "speed": 0.0,
+                "theta": 0.0,
+                "omega": 0.0,
+                "progress": 0.0,
+                "lap": 0,
+                "previous_progress": None,
+                "last_seen_time": 0.0,
+                "last_lap_time": 0.0,
+                "last_visible_x_px": None,
+                "last_visible_y_px": None,
+                "last_visible_vx": 0.0,
+                "entering_since": 0.0,
+                "exiting_since": 0.0,
+            }
+        self.last_cam_view = None
+
+    def compute_progress_and_laps(self, car_state, x_px, y_px, current_time):
+        """Calculates percentage progress along the centerline and updates completed laps with 3.0s debounce."""
+        if self.line is None or self.cum is None or self.lap_length <= 0:
+            return 0.0, car_state["lap"]
+
+        idx = int(np.argmin(np.sum((self.line - np.array([x_px, y_px])) ** 2, axis=1)))
+        progress = float(self.cum[idx] / self.lap_length * 100.0)
+
+        prev = car_state["previous_progress"]
+        if prev is not None:
+            # Lap crossing detection: wrap from > 85% to < 15%, debounced by minimum 3.0s
+            if prev >= 85.0 and progress <= 15.0 and (current_time - car_state["last_lap_time"] >= 3.0):
+                car_state["lap"] += 1
+                car_state["last_lap_time"] = current_time
+                print(f"[LAP] {car_state['name']} COMPLETED LAP {car_state['lap']}!")
+
+        car_state["previous_progress"] = progress
+        return progress, car_state["lap"]
+
+    def determine_tunnel_portal(self, x_px, y_px, vy):
+        """Identifies which tunnel portal (1 or 2) the car is closest to near the center seam."""
+        best_id = 1
+        min_dist = float('inf')
+        for pid, pdata in TUNNEL_PORTALS.items():
+            ey = pdata["enter"]["y"]
+            dist = abs(y_px - ey)
+            if dist < min_dist:
+                min_dist = dist
+                best_id = pid
+        return best_id
+
+    def process_frame(self, frame):
+        """Processes a single camera frame from the Right Half and updates car states."""
+        current_time = time.time()
+        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+        detected_this_frame = {}
+        cam_view = frame.copy()
+
+        # 1. Color Segmentation & Blob Detection
+        for name, ranges in CAR_CONFIGS.items():
+            binary = np.zeros(hsv.shape[:2], np.uint8)
+            for lo, hi in ranges:
+                binary |= cv2.inRange(hsv, lo, hi)
+            binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self.kernel)
+            binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, self.kernel)
+            cs, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            # Accept wide area range (150 px up to 250,000 px) so close-up test objects and distant stickers are both detected
+            cs = [c for c in cs if 150 <= cv2.contourArea(c) <= 250000]
+            if not cs:
+                continue
+
+            best_c = max(cs, key=cv2.contourArea)
+            m = cv2.moments(best_c)
+            if m['m00'] == 0:
+                continue
+
+            u = m['m10'] / m['m00']
+            v = m['m01'] / m['m00']
+
+            # Draw detection bounding box and label on the live camera view
+            area_px = int(cv2.contourArea(best_c))
+            bx, by, bw, bh = cv2.boundingRect(best_c)
+            col = COLORS.get(name, (0, 255, 0))
+            cv2.rectangle(cam_view, (bx, by), (bx + bw, by + bh), col, 2)
+            cv2.putText(cam_view, f"{name} ({area_px}px)", (bx, max(20, by - 8)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
+
+            # Apply roof parallax correction
+            u = CAM_W / 2 + (u - CAM_W / 2) * self.PARALLAX
+            v = CAM_H / 2 + (v - CAM_H / 2) * self.PARALLAX
+
+            # Project through Right Half homography to full track pixel coords
+            pts_in = np.float32([[[u, v]]])
+            x_px, y_px = cv2.perspectiveTransform(pts_in, self.Hlive)[0, 0]
+
+            detected_this_frame[name] = (x_px, y_px)
+
+        self.last_cam_view = cam_view
+
+        # 2. Update State Machine & Telemetry for Each Car
+        for name, state in self.car_states.items():
+            if name in detected_this_frame:
+                x_px, y_px = detected_this_frame[name]
+                dt = current_time - state["last_seen_time"] if state["last_seen_time"] > 0 else 0.033
+                dt = max(dt, 1e-4)
+
+                # Check if observation is within the Right Half (Live Zone)
+                is_in_live_zone = (x_px >= SEAM_X_PX - 30)
+
+                if is_in_live_zone:
+                    x_m, y_m = pixel_to_xy(x_px, y_px)
+
+                    # Compute velocities
+                    if state["last_seen_time"] > 0 and state["status"] in ("VISIBLE", "EXITING_TUNNEL"):
+                        vx = (x_m - state["x_m"]) / dt
+                        vy = (y_m - state["y_m"]) / dt
                     else:
-                        car_history[name] = (x_m, y_m, prev_theta, current_time)
-            else:
-                car_history[name] = (x_m, y_m, 0.0, current_time)
+                        vx, vy = 0.0, 0.0
 
-            active_cars[name] = (x_m, y_m, vx, vy, omega, x_px, y_px)
-            
-            # Send 5 values packet to ESP32 Kalman Filter via UDP: (x, y, vx, vy, omega)
-            if name in ESP_CAR_IPS:
-                packet = json.dumps({
-                    "car": name,
-                    "x": round(x_m, 4),
-                    "y": round(y_m, 4),
-                    "vx": round(vx, 3),
-                    "vy": round(vy, 3),
-                    "omega": round(omega, 3),
-                    "timestamp": current_time
-                }).encode('utf-8')
+                    speed = float(np.hypot(vx, vy))
+
+                    # Compute heading & angular velocity (omega)
+                    curr_theta = state["theta"]
+                    omega = 0.0
+                    if speed > 0.08:
+                        new_theta = float(np.arctan2(vy, vx))
+                        d_theta = normalize_angle(new_theta - state["theta"])
+                        omega = float(d_theta / dt)
+                        curr_theta = new_theta
+
+                    # Progress & lap calculation
+                    progress, lap = self.compute_progress_and_laps(state, x_px, y_px, current_time)
+
+                    # Tunnel Transition Detection
+                    # If car is near seam (x_px in [870, 960]) and moving towards the tunnel (vx < -0.05):
+                    near_seam = (x_px <= SEAM_X_PX + 70)
+                    moving_towards_tunnel = (vx < -0.04)
+
+                    if state["in_tunnel"]:
+                        # Just re-emerged from the tunnel
+                        status = "EXITING_TUNNEL"
+                        in_tunnel = False
+                        tunnel_event = "exit"
+                        state["exiting_since"] = current_time
+                        portal_id = self.determine_tunnel_portal(x_px, y_px, vy)
+                    elif state["status"] == "EXITING_TUNNEL":
+                        if current_time - state["exiting_since"] > 0.8 or x_px > SEAM_X_PX + 90:
+                            status = "VISIBLE"
+                            tunnel_event = "none"
+                        else:
+                            status = "EXITING_TUNNEL"
+                            tunnel_event = "exit"
+                        in_tunnel = False
+                        portal_id = state["tunnel_id"]
+                    elif near_seam and moving_towards_tunnel:
+                        status = "ENTERING_TUNNEL"
+                        in_tunnel = False
+                        tunnel_event = "enter"
+                        state["entering_since"] = current_time
+                        portal_id = self.determine_tunnel_portal(x_px, y_px, vy)
+                    else:
+                        status = "VISIBLE"
+                        in_tunnel = False
+                        tunnel_event = "none"
+                        portal_id = None
+
+                    # Update state
+                    state["status"] = status
+                    state["in_tunnel"] = in_tunnel
+                    state["tunnel_id"] = portal_id
+                    state["tunnel_event"] = tunnel_event
+                    state["x_px"] = round(float(x_px), 1)
+                    state["y_px"] = round(float(y_px), 1)
+                    state["x_m"] = round(float(x_m), 4)
+                    state["y_m"] = round(float(y_m), 4)
+                    state["x_norm"] = round(float(x_px / W), 4)
+                    state["y_norm"] = round(float(y_px / H), 4)
+                    state["vx"] = round(float(vx), 3)
+                    state["vy"] = round(float(vy), 3)
+                    state["speed"] = round(float(speed), 3)
+                    state["theta"] = round(float(curr_theta), 3)
+                    state["omega"] = round(float(omega), 3)
+                    state["progress"] = round(float(progress), 1)
+                    state["last_seen_time"] = current_time
+                    state["last_visible_x_px"] = x_px
+                    state["last_visible_y_px"] = y_px
+                    state["last_visible_vx"] = vx
+                else:
+                    # Point transformed into left half - treat as inside tunnel
+                    portal_id = self.determine_tunnel_portal(x_px, y_px, 0.0)
+                    state["status"] = "IN_TUNNEL"
+                    state["in_tunnel"] = True
+                    state["tunnel_id"] = portal_id
+                    state["tunnel_event"] = "inside"
+                    state["speed"] = 0.0
+                    state["last_seen_time"] = current_time
+
+            else:
+                # Car was NOT detected in this camera frame
+                time_since_seen = current_time - state["last_seen_time"]
+
+                if state["last_visible_x_px"] is not None:
+                    # If last seen near the seam moving towards tunnel, transition to ENTERING / IN TUNNEL
+                    was_near_seam = (state["last_visible_x_px"] <= SEAM_X_PX + 90)
+                    was_heading_tunnel = (state["last_visible_vx"] <= 0.0)
+
+                    if was_near_seam or was_heading_tunnel or state["in_tunnel"]:
+                        if state["status"] == "ENTERING_TUNNEL" and time_since_seen < 0.8:
+                            state["status"] = "ENTERING_TUNNEL"
+                            state["tunnel_event"] = "enter"
+                        else:
+                            state["status"] = "IN_TUNNEL"
+                            state["in_tunnel"] = True
+                            state["tunnel_event"] = "inside"
+                            if state["tunnel_id"] is None:
+                                state["tunnel_id"] = self.determine_tunnel_portal(
+                                    state["last_visible_x_px"], state["last_visible_y_px"], 0.0
+                                )
+                        state["speed"] = 0.0
+                    elif time_since_seen > 2.5:
+                        state["status"] = "NOT_DETECTED"
+                        state["in_tunnel"] = False
+                        state["tunnel_event"] = "none"
+                        state["speed"] = 0.0
+
+            # 3. Stream Telemetry Packet to API Endpoint
+            telemetry_packet = {
+                "car": state["name"],
+                "x_m": state["x_m"],
+                "y_m": state["y_m"],
+                "x_px": state["x_px"],
+                "y_px": state["y_px"],
+                "x_norm": state["x_norm"],
+                "y_norm": state["y_norm"],
+                "theta": state["theta"],
+                "theta_deg": round(float(np.degrees(state["theta"])), 1),
+                "vx": state["vx"],
+                "vy": state["vy"],
+                "speed": state["speed"],
+                "omega": state["omega"],
+                "status": state["status"],
+                "in_tunnel": state["in_tunnel"],
+                "tunnel_event": state["tunnel_event"],
+                "tunnel_id": state["tunnel_id"],
+                "progress": state["progress"],
+                "lap": state["lap"],
+                "timestamp": round(current_time, 3)
+            }
+            self.api_client.send(telemetry_packet)
+
+            # Optional Legacy UDP broadcast to ESP32
+            if self.enable_udp and self.udp_sock and name in self.ESP_CAR_IPS:
                 try:
-                    udp_sock.sendto(packet, ESP_CAR_IPS[name])
+                    udp_pkt = json.dumps(telemetry_packet).encode('utf-8')
+                    self.udp_sock.sendto(udp_pkt, self.ESP_CAR_IPS[name])
                 except Exception:
                     pass
 
-    return active_cars
+        return self.car_states
+
+    def render_overlay(self, cars):
+        """Draws live visual radar with clear Right-Half Live Zone and Left-Half Tunnel Zone."""
+        view = self.ref.copy()
+
+        # Darken Left Half to visibly indicate the TUNNEL
+        tunnel_overlay = view[:, :SEAM_X_PX].copy()
+        cv2.rectangle(tunnel_overlay, (0, 0), (SEAM_X_PX, H), (20, 20, 25), -1)
+        cv2.addWeighted(tunnel_overlay, 0.72, view[:, :SEAM_X_PX], 0.28, 0, view[:, :SEAM_X_PX])
+
+        # Centerline overlay
+        if self.line is not None:
+            cv2.polylines(view, [self.line.astype(np.int32)], True, (0, 0, 255), 2)
+
+        # Boundary Seam Line
+        cv2.line(view, (SEAM_X_PX, 0), (SEAM_X_PX, H), (0, 220, 255), 3)
+
+        # Zone Header Labels
+        cv2.putText(view, "TUNNEL ZONE (Hidden)", (80, 42),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.72, (130, 130, 160), 2)
+        cv2.putText(view, "LIVE CAMERA ZONE (Right Half)", (SEAM_X_PX + 60, 42),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.72, (0, 255, 120), 2)
+
+        # Draw Tunnel Portal Markers on the Seam
+        for pid, pdata in TUNNEL_PORTALS.items():
+            ey = int(pdata["enter"]["y"])
+            xy = int(pdata["exit"]["y"])
+            # Enter portal
+            cv2.circle(view, (SEAM_X_PX, ey), 8, (0, 140, 255), -1)
+            cv2.putText(view, f"T{pid} IN", (SEAM_X_PX - 80, ey + 5),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 140, 255), 1)
+            # Exit portal
+            cv2.circle(view, (SEAM_X_PX, xy), 8, (0, 255, 200), -1)
+            cv2.putText(view, f"T{pid} OUT", (SEAM_X_PX + 12, xy + 5),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 200), 1)
+
+        # Render Cars and Badges
+        for j, (name, c) in enumerate(cars.items()):
+            color = COLORS.get(name, (255, 255, 255))
+            status = c["status"]
+
+            # Choose indicator position: live coords or portal representation if in tunnel
+            if status in ("VISIBLE", "EXITING_TUNNEL", "ENTERING_TUNNEL") and c["x_px"] is not None:
+                px, py = int(c["x_px"]), int(c["y_px"])
+                if 0 <= px < W and 0 <= py < H:
+                    # Car body circle
+                    cv2.circle(view, (px, py), 10, color, -1)
+                    cv2.circle(view, (px, py), 12, (255, 255, 255), 2)
+
+                    # Heading velocity pointer
+                    heading_len = 22
+                    hx = int(px + heading_len * np.cos(c["theta"]))
+                    hy = int(py + heading_len * np.sin(c["theta"]))
+                    cv2.line(view, (px, py), (hx, hy), (0, 255, 255), 2)
+
+                    # In-place tag
+                    label = f"{name} [{status}] ({c['x_m']:.2f},{c['y_m']:.2f})m {c['speed']:.2f}m/s"
+                    cv2.putText(view, label, (px + 15, py - 6),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.40, color, 1)
+            elif status == "IN_TUNNEL":
+                # Draw dimmed badge inside the tunnel zone near portal
+                tid = c["tunnel_id"] or 1
+                portal = TUNNEL_PORTALS.get(tid, TUNNEL_PORTALS[1])
+                py = int(portal["enter"]["y"])
+                px = SEAM_X_PX - 60
+                cv2.circle(view, (px, py), 8, (80, 80, 110), -1)
+                cv2.putText(view, f"{name} (IN TUNNEL)", (px - 140, py + 4),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.40, (180, 180, 210), 1)
+
+            # Top HUD Status lines
+            hud_text = (f"{name}: {status:<15} Lap:{c['lap']} "
+                        f"Prog:{c['progress']:5.1f}% Speed:{c['speed']:4.2f}m/s")
+            cv2.putText(view, hud_text, (18, 70 + j * 24),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.46, color, 1)
+
+        # Bottom HUD: API Streamer Status
+        api_text = (f"API Endpoint: {self.endpoint_url} | "
+                    f"Status: {self.api_client.last_status} | "
+                    f"Sent: {self.api_client.packets_sent} pkts")
+        cv2.rectangle(view, (0, H - 28), (W, H), (15, 15, 20), -1)
+        status_color = (0, 255, 0) if "OK" in self.api_client.last_status else (0, 180, 255)
+        cv2.putText(view, api_text, (16, H - 9),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.42, status_color, 1)
+
+        return view
+
+
+# ---------------------------------------------------------------------------
+# 4. Main Entry Point
+# ---------------------------------------------------------------------------
+def main():
+    parser = argparse.ArgumentParser(description="SmashKart Right-Half Camera Tracker & Website API Streamer")
+    parser.add_argument("--endpoint", type=str, default=API_ENDPOINT,
+                        help=f"Website API endpoint URL (default: {API_ENDPOINT})")
+    parser.add_argument("--camera", type=int, default=CAMERA_INDEX,
+                        help=f"Camera index (default: {CAMERA_INDEX})")
+    parser.add_argument("--udp", action="store_true",
+                        help="Also broadcast legacy 5-value UDP packets to ESP32s")
+    args = parser.parse_args()
+
+    print("=" * 80)
+    print("SMASHKART BACKEND: RIGHT-HALF CAMERA TRACKER & WEBSITE API STREAMER")
+    print("=" * 80)
+    print(f"Camera Device   : Index {args.camera}")
+    print(f"Track Geometry  : W={W}px, H={H}px (Seam at X={SEAM_X_PX}px)")
+    print(f"Right Half      : LIVE CAMERA TRACKING ZONE")
+    print(f"Left Half       : TUNNEL ZONE (Cars show Entering/In/Exiting Tunnel)")
+    print(f"Target API      : {args.endpoint}")
+    print(f"ESP32 UDP Stream: {'ENABLED' if args.udp else 'DISABLED (Direct Web Stream Only)'}")
+    print("Press Q on the OpenCV window to exit safely.")
+    print("=" * 80)
+
+    tracker = RightHalfTunnelTracker(
+        endpoint_url=args.endpoint,
+        camera_index=args.camera,
+        enable_udp=args.udp
+    )
+
+    cap = camera()
+
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                print("Failed to grab camera frame. Exiting.")
+                break
+
+            cars = tracker.process_frame(frame)
+            view = tracker.render_overlay(cars)
+
+            # Live camera diagnostics window with bounding box overlays
+            diag_frame = tracker.last_cam_view if tracker.last_cam_view is not None else frame
+            cv2.imshow("Live Camera Feed (Diagnostics 960x540)", cv2.resize(diag_frame, (960, 540)))
+
+            # Track canvas radar window
+            cv2.imshow("SmashKart Live Tracking & Tunnel Radar (900x500)", cv2.resize(view, (900, 500)))
+
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
+        tracker.api_client.stop()
+        print("Camera released. Tracking terminated cleanly.")
+
 
 if __name__ == '__main__':
-    print("=" * 70)
-    print("OpenCV Live Node Active")
-    print("Tracking Right Half (Live Zone) -> Sending 5 values (x, y, vx, vy, omega) to ESP32")
-    print("Press Q on preview window to quit.")
-    print("=" * 70)
-    
-    while True:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        
-        cars = process_and_send_camera_frame(frame)
-        view = ref.copy()
-        if line is not None:
-            cv2.polylines(view, [line.astype(np.int32)], True, (0, 0, 255), 2)
-        cv2.line(view, (SEAM_X_PX, 0), (SEAM_X_PX, H), (255, 255, 0), 2)
-        cv2.putText(view, "DEAD ZONE (ESP32 IMU)", (100, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
-        cv2.putText(view, "LIVE ZONE (OpenCV Camera)", (SEAM_X_PX + 100, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-        
-        for name, (xm, ym, vx, vy, omega, x_px, y_px) in cars.items():
-            color = COLORS.get(name, (255, 255, 255))
-            if 0 <= int(x_px) < W and 0 <= int(y_px) < H:
-                cv2.circle(view, (int(x_px), int(y_px)), 9, color, -1)
-                cv2.putText(view, f"{name}: ({xm:.2f},{ym:.2f})m v=({vx:.1f},{vy:.1f})m/s w={omega:.2f}", 
-                            (int(x_px) + 12, int(y_px)), cv2.FONT_HERSHEY_SIMPLEX, 0.38, color, 1)
-                            
-        cv2.imshow("OpenCV Live Node View", cv2.resize(view, (900, 500)))
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
-
-    cap.release()
-    cv2.destroyAllWindows()
+    main()

@@ -8,25 +8,25 @@ CAR_CONFIGS = {
     "Car 1 Red": {
         "ranges": [
             # Standard Red (lower hue band)
-            (np.array([0, 50, 70]), np.array([12, 255, 255])),
+            (np.array([0, 50, 70]), np.array([14, 255, 255])),
             # Standard Red (upper hue wrap-around band)
             (np.array([165, 50, 70]), np.array([179, 255, 255])),
-            # Flashlight / highlight shift (orange/yellow deflection sampled at H=29)
-            (np.array([13, 30, 90]), np.array([36, 255, 255])),
+            # Measured warm highlight / flashlight / shadow deflection (H=25..29, S=76..78, V=154..217)
+            (np.array([15, 20, 85]), np.array([38, 255, 255])),
         ],
         "color": (0, 0, 255),
     },
     "Car 2 Blue": {
         "ranges": [
-            # Unified normal, flashlight (H=90, V=255), and shadow (H=96, V=198)
-            (np.array([80, 65, 110]), np.array([105, 255, 255])),
+            # Measured Blue: normal, flashlight, shadow (H=93..97, S=128..139, V=193..255)
+            (np.array([82, 65, 110]), np.array([110, 255, 255])),
         ],
         "color": (255, 0, 0),
     },
     "Car 3 Green": {
         "ranges": [
-            # Unified normal (H=59), shadow (H=57), and flashlight
-            (np.array([46, 55, 85]), np.array([72, 255, 255])),
+            # Measured Green: normal, flashlight, shadow (H=57..59, S=106..115, V=169..227)
+            (np.array([46, 45, 95]), np.array([72, 255, 255])),
         ],
         "color": (0, 255, 0),
     },
