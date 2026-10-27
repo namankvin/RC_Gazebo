@@ -219,7 +219,11 @@ class LiveRaceRadarApp {
     if (!car) return;
 
     car.status = pkt.status || "VISIBLE";
-    car.in_tunnel = Boolean(pkt.in_tunnel || (pkt.x_px && pkt.x_px < 900));
+    if (pkt.in_tunnel !== undefined) {
+      car.in_tunnel = Boolean(pkt.in_tunnel);
+    } else {
+      car.in_tunnel = Boolean(pkt.x_px && pkt.x_px < 895);
+    }
     car.speed = Number(pkt.speed || 0.0);
     car.omega = Number(pkt.omega || 0.0);
     car.x_m = Number(pkt.x_m || 0.0);
@@ -258,11 +262,19 @@ class LiveRaceRadarApp {
       this.fpsLastTime = now;
     }
 
-    // 2. Interpolate car positions (smooth lerp 0.25)
+    // 2. Interpolate car positions (smooth lerp 0.24)
     for (const car of Object.values(this.cars)) {
       if (car.status !== "NOT_DETECTED" || this.demoMode) {
-        car.x_px += (car.target_x - car.x_px) * 0.22;
-        car.y_px += (car.target_y - car.y_px) * 0.22;
+        // If car re-emerged or jumped across distance, snap instantly
+        const jumpDist = Math.hypot(car.target_x - car.x_px, car.target_y - car.y_px);
+        if (jumpDist > 140) {
+          car.x_px = car.target_x;
+          car.y_px = car.target_y;
+          car.trail = [];
+        } else {
+          car.x_px += (car.target_x - car.x_px) * 0.24;
+          car.y_px += (car.target_y - car.y_px) * 0.24;
+        }
 
         // Angle lerp with wrapping
         let diff = car.target_theta - car.theta;
@@ -270,10 +282,12 @@ class LiveRaceRadarApp {
         while (diff > Math.PI) diff -= Math.PI * 2;
         car.theta += diff * 0.25;
 
-        // Trail recording
-        if (this.showTrails && (car.status === "VISIBLE" || this.demoMode)) {
+        // Trail recording (only when visible on live track)
+        if (this.showTrails && ((car.status === "VISIBLE" && !car.in_tunnel) || this.demoMode)) {
           car.trail.push({ x: car.x_px, y: car.y_px });
           if (car.trail.length > 22) car.trail.shift();
+        } else if (car.in_tunnel) {
+          car.trail = [];
         }
       }
     }
@@ -299,7 +313,8 @@ class LiveRaceRadarApp {
 
       const px = Math.round(car.x_px);
       const py = Math.round(car.y_px);
-      const isInTunnel = car.in_tunnel || px < 900;
+      const isExiting = car.status === "EXITING_TUNNEL";
+      const isInTunnel = !isExiting && (car.status === "IN_TUNNEL" || car.in_tunnel);
       const opacity = isInTunnel ? "0.45" : "1.0";
       const rotDeg = Math.round((car.theta * 180) / Math.PI);
 
@@ -334,7 +349,7 @@ class LiveRaceRadarApp {
             <g transform="translate(18, -14)">
               <rect x="0" y="-12" width="105" height="24" rx="4" fill="#09101C" stroke="${car.color}" stroke-width="1.2" opacity="0.92"/>
               <text x="6" y="2" font-family="'Chakra Petch', sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">${car.name}</text>
-              <text x="6" y="11" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="600" fill="${isInTunnel ? '#C084FC' : '#38BDF8'}">${isInTunnel ? '[IN TUNNEL]' : `${car.speed.toFixed(1)}m/s • ${car.progress.toFixed(0)}%`}</text>
+              <text x="6" y="11" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="600" fill="${isInTunnel ? '#C084FC' : (isExiting ? '#FACC15' : '#38BDF8')}">${isInTunnel ? '[IN TUNNEL]' : (isExiting ? '[EXITING TUNNEL ►]' : `${car.speed.toFixed(1)}m/s • ${car.progress.toFixed(0)}%`)}</text>
             </g>
           ` : ""}
         </g>

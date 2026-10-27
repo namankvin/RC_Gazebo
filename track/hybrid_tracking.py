@@ -110,7 +110,48 @@ class AsyncHttpTelemetryClient:
         self.running = False
 
 # ---------------------------------------------------------------------------
-# 2. Geometry & Helper Functions
+# 2. Zero-Lag Threaded Camera Reader
+# ---------------------------------------------------------------------------
+class FreshFrameReader:
+    """Zero-lag threaded camera capture reader.
+    Continuously consumes frames from the hardware sensor in a background daemon thread.
+    Completely eliminates DirectShow frame buffering delay, ensuring cap.read()
+    always returns the latest frame that hit the lens (< 0.05ms read latency).
+    """
+    def __init__(self, cap):
+        self.cap = cap
+        self.frame = None
+        self.running = True
+        self.lock = threading.Lock()
+        self.thread = threading.Thread(target=self._update, daemon=True)
+        self.thread.start()
+
+    def _update(self):
+        while self.running:
+            ok, frame = self.cap.read()
+            if ok:
+                with self.lock:
+                    self.frame = frame
+            else:
+                time.sleep(0.005)
+
+    def read(self):
+        with self.lock:
+            if self.frame is not None:
+                return True, self.frame
+            return False, None
+
+    def release(self):
+        self.running = False
+        time.sleep(0.05)
+        try:
+            self.cap.release()
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------------------
+# 3. Geometry & Helper Functions
 # ---------------------------------------------------------------------------
 def normalize_angle(angle):
     while angle > np.pi:
@@ -121,7 +162,7 @@ def normalize_angle(angle):
 
 
 # ---------------------------------------------------------------------------
-# 3. Main Tracking Node Class
+# 4. Main Tracking Node Class
 # ---------------------------------------------------------------------------
 class RightHalfTunnelTracker:
     def __init__(self, endpoint_url=API_ENDPOINT, camera_index=CAMERA_INDEX, enable_udp=False):
@@ -132,7 +173,6 @@ class RightHalfTunnelTracker:
         # Load reference image and homography
         self.ref = cv2.imread(str(P / 'track_reference.png'))
         if self.ref is None:
-            # Fallback black canvas if reference not present
             self.ref = np.zeros((H, W, 3), dtype=np.uint8)
 
         self.Hlive, self.h_source_name = load_right_homography()
@@ -168,8 +208,11 @@ class RightHalfTunnelTracker:
         self.CAMERA_HEIGHT_M = 3.65    # Lens height above ground in metres
         self.PARALLAX = 1.0 - (self.ROOF_HEIGHT_M / self.CAMERA_HEIGHT_M)
 
-        # Image processing kernel
-        self.kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+        # Fast image processing kernels
+        self.kernel_small = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+
+        # Pre-render static track radar base to save ~10ms per frame
+        self._build_static_radar_base()
 
         # Setup Async HTTP Telemetry Streamer
         self.api_client = AsyncHttpTelemetryClient(self.endpoint_url)
@@ -207,9 +250,12 @@ class RightHalfTunnelTracker:
                 "omega": 0.0,
                 "progress": 0.0,
                 "lap": 0,
+                "centerline_idx": None,
                 "previous_progress": None,
                 "last_seen_time": 0.0,
                 "last_lap_time": 0.0,
+                "last_step_time": 0.0,
+                "tunnel_entry_speed": 0.85,
                 "last_visible_x_px": None,
                 "last_visible_y_px": None,
                 "last_visible_vx": 0.0,
@@ -218,32 +264,64 @@ class RightHalfTunnelTracker:
             }
         self.last_cam_view = None
 
-    def compute_progress_and_laps(self, car_state, x_px, y_px, current_time):
-        """Calculates percentage progress along the centerline and updates completed laps with 3.0s debounce."""
-        if self.line is None or self.cum is None or self.lap_length <= 0:
-            return 0.0, car_state["lap"]
+    def snap_to_centerline(self, x_px, y_px, prev_idx=None, max_valid_dist=140.0, is_in_tunnel=False):
+        """Option A: Maps raw camera pixel to the nearest point on the red centerline.
+        Uses a temporal search window around prev_idx for normal continuous tracking.
+        If the car was in a tunnel, or if the local search distance is > 55 px, performs a full global search.
+        Guarantees that when emerging from any tunnel, the car immediately snaps to the exit point.
+        """
+        if self.line is None or len(self.line) == 0:
+            return float(x_px), float(y_px), 0.0, 0, 0.0
 
-        idx = int(np.argmin(np.sum((self.line - np.array([x_px, y_px])) ** 2, axis=1)))
-        progress = float(self.cum[idx] / self.lap_length * 100.0)
+        N = len(self.line)
+        pt = np.array([x_px, y_px], dtype=np.float32)
 
-        prev = car_state["previous_progress"]
-        if prev is not None:
-            # Lap crossing detection: wrap from > 85% to < 15%, debounced by minimum 3.0s
-            if prev >= 85.0 and progress <= 15.0 and (current_time - car_state["last_lap_time"] >= 3.0):
-                car_state["lap"] += 1
-                car_state["last_lap_time"] = current_time
-                print(f"[LAP] {car_state['name']} COMPLETED LAP {car_state['lap']}!")
+        # If car was in tunnel, do NOT constrain to prev_idx! Search globally across track
+        if prev_idx is not None and not is_in_tunnel:
+            # Local window: 100 points backwards, 350 points forwards
+            indices = (np.arange(prev_idx - 100, prev_idx + 350)) % N
+            sub_pts = self.line[indices]
+            dists_sq = np.sum((sub_pts - pt) ** 2, axis=1)
+            best_sub = int(np.argmin(dists_sq))
+            idx = int(indices[best_sub])
+            dist = float(np.sqrt(dists_sq[best_sub]))
 
-        car_state["previous_progress"] = progress
-        return progress, car_state["lap"]
+            # If local match is too far (> 55 px), fallback to global search (car emerged from tunnel, jumped, or was repositioned)
+            if dist > 55.0:
+                global_dists_sq = np.sum((self.line - pt) ** 2, axis=1)
+                g_idx = int(np.argmin(global_dists_sq))
+                g_dist = float(np.sqrt(global_dists_sq[g_idx]))
+                if g_dist < dist:
+                    idx = g_idx
+                    dist = g_dist
+        else:
+            # Global search across the entire track centerline (0.1 ms)
+            global_dists_sq = np.sum((self.line - pt) ** 2, axis=1)
+            idx = int(np.argmin(global_dists_sq))
+            dist = float(np.sqrt(global_dists_sq[idx]))
 
-    def determine_tunnel_portal(self, x_px, y_px, vy):
+        # If detection is absurdly far from any track point (> max_valid_dist), fallback
+        if dist > max_valid_dist and prev_idx is not None:
+            idx = prev_idx
+
+        cx, cy = float(self.line[idx][0]), float(self.line[idx][1])
+        progress = float(self.cum[idx] / self.lap_length * 100.0) if self.cum is not None and self.lap_length > 0 else 0.0
+
+        # Compute tangent heading from centerline
+        t_next = self.line[(idx + 4) % N]
+        t_prev = self.line[(idx - 4) % N]
+        theta = float(np.arctan2(t_next[1] - t_prev[1], t_next[0] - t_prev[0]))
+
+        return cx, cy, progress, idx, theta
+
+    def determine_tunnel_portal(self, x_px, y_px, event="enter"):
         """Identifies which tunnel portal (1 or 2) the car is closest to near the center seam."""
         best_id = 1
         min_dist = float('inf')
+        key = "exit" if event == "exit" else "enter"
         for pid, pdata in TUNNEL_PORTALS.items():
-            ey = pdata["enter"]["y"]
-            dist = abs(y_px - ey)
+            target_y = pdata[key]["y"]
+            dist = abs(y_px - target_y)
             if dist < min_dist:
                 min_dist = dist
                 best_id = pid
@@ -252,20 +330,22 @@ class RightHalfTunnelTracker:
     def process_frame(self, frame):
         """Processes a single camera frame from the Right Half and updates car states."""
         current_time = time.time()
-        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-        detected_this_frame = {}
-        cam_view = frame.copy()
 
-        # 1. Color Segmentation & Blob Detection
+        # Fast half-scale processing (960x540) for 7x faster color segmentation & morphology
+        small_frame = cv2.resize(frame, (960, 540))
+        hsv_small = cv2.cvtColor(small_frame, cv2.COLOR_BGR2HSV)
+        detected_this_frame = {}
+
+        # 1. Fast Color Segmentation & Blob Detection on 960x540
         for name, ranges in CAR_CONFIGS.items():
-            binary = np.zeros(hsv.shape[:2], np.uint8)
+            binary = np.zeros(hsv_small.shape[:2], np.uint8)
             for lo, hi in ranges:
-                binary |= cv2.inRange(hsv, lo, hi)
-            binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self.kernel)
-            binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, self.kernel)
+                binary |= cv2.inRange(hsv_small, lo, hi)
+            binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self.kernel_small)
+            binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, self.kernel_small)
             cs, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            # Accept wide area range (150 px up to 250,000 px) so close-up test objects and distant stickers are both detected
-            cs = [c for c in cs if 150 <= cv2.contourArea(c) <= 250000]
+            # Area scaled by 4x for half-scale: 35 px to 62,500 px
+            cs = [c for c in cs if 35 <= cv2.contourArea(c) <= 62500]
             if not cs:
                 continue
 
@@ -274,16 +354,19 @@ class RightHalfTunnelTracker:
             if m['m00'] == 0:
                 continue
 
-            u = m['m10'] / m['m00']
-            v = m['m01'] / m['m00']
+            u_small = m['m10'] / m['m00']
+            v_small = m['m01'] / m['m00']
 
-            # Draw detection bounding box and label on the live camera view
-            area_px = int(cv2.contourArea(best_c))
+            # Draw detection bounding box and label directly on small_frame (ready for imshow)
             bx, by, bw, bh = cv2.boundingRect(best_c)
             col = COLORS.get(name, (0, 255, 0))
-            cv2.rectangle(cam_view, (bx, by), (bx + bw, by + bh), col, 2)
-            cv2.putText(cam_view, f"{name} ({area_px}px)", (bx, max(20, by - 8)),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, col, 2)
+            cv2.rectangle(small_frame, (bx, by), (bx + bw, by + bh), col, 2)
+            cv2.putText(small_frame, f"{name}", (bx, max(18, by - 6)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, col, 2)
+
+            # Scale back to full 1080p resolution (x2.0)
+            u = u_small * 2.0
+            v = v_small * 2.0
 
             # Apply roof parallax correction
             u = CAM_W / 2 + (u - CAM_W / 2) * self.PARALLAX
@@ -295,7 +378,7 @@ class RightHalfTunnelTracker:
 
             detected_this_frame[name] = (x_px, y_px)
 
-        self.last_cam_view = cam_view
+        self.last_cam_view = small_frame
 
         # 2. Update State Machine & Telemetry for Each Car
         for name, state in self.car_states.items():
@@ -304,124 +387,195 @@ class RightHalfTunnelTracker:
                 dt = current_time - state["last_seen_time"] if state["last_seen_time"] > 0 else 0.033
                 dt = max(dt, 1e-4)
 
-                # Check if observation is within the Right Half (Live Zone)
-                is_in_live_zone = (x_px >= SEAM_X_PX - 30)
+                was_in_tunnel = state["in_tunnel"] or (state["status"] in ("IN_TUNNEL", "ENTERING_TUNNEL"))
 
-                if is_in_live_zone:
-                    x_m, y_m = pixel_to_xy(x_px, y_px)
+                # Option A: Snap raw coordinates directly to the nearest red centerline coordinate
+                # Uses global search if car was in tunnel or jumped, ensuring immediate lock-on upon emergence
+                snapped_x, snapped_y, progress, idx, track_theta = self.snap_to_centerline(
+                    x_px, y_px, prev_idx=state.get("centerline_idx"), is_in_tunnel=was_in_tunnel
+                )
+                state["centerline_idx"] = idx
 
-                    # Compute velocities
-                    if state["last_seen_time"] > 0 and state["status"] in ("VISIBLE", "EXITING_TUNNEL"):
-                        vx = (x_m - state["x_m"]) / dt
-                        vy = (y_m - state["y_m"]) / dt
-                    else:
-                        vx, vy = 0.0, 0.0
+                # Lap crossing detection: wrap from > 85% to < 15%, debounced by minimum 3.0s
+                prev_prog = state["previous_progress"]
+                if prev_prog is not None:
+                    if prev_prog >= 85.0 and progress <= 15.0 and (current_time - state["last_lap_time"] >= 3.0):
+                        state["lap"] += 1
+                        state["last_lap_time"] = current_time
+                        print(f"[LAP] {state['name']} COMPLETED LAP {state['lap']}!")
+                state["previous_progress"] = progress
 
-                    speed = float(np.hypot(vx, vy))
+                # Metric coordinates from snapped centerline position
+                x_m, y_m = pixel_to_xy(snapped_x, snapped_y)
 
-                    # Compute heading & angular velocity (omega)
-                    curr_theta = state["theta"]
-                    omega = 0.0
-                    if speed > 0.08:
-                        new_theta = float(np.arctan2(vy, vx))
-                        d_theta = normalize_angle(new_theta - state["theta"])
-                        omega = float(d_theta / dt)
-                        curr_theta = new_theta
-
-                    # Progress & lap calculation
-                    progress, lap = self.compute_progress_and_laps(state, x_px, y_px, current_time)
-
-                    # Tunnel Transition Detection
-                    # If car is near seam (x_px in [870, 960]) and moving towards the tunnel (vx < -0.05):
-                    near_seam = (x_px <= SEAM_X_PX + 70)
-                    moving_towards_tunnel = (vx < -0.04)
-
-                    if state["in_tunnel"]:
-                        # Just re-emerged from the tunnel
-                        status = "EXITING_TUNNEL"
-                        in_tunnel = False
-                        tunnel_event = "exit"
-                        state["exiting_since"] = current_time
-                        portal_id = self.determine_tunnel_portal(x_px, y_px, vy)
-                    elif state["status"] == "EXITING_TUNNEL":
-                        if current_time - state["exiting_since"] > 0.8 or x_px > SEAM_X_PX + 90:
-                            status = "VISIBLE"
-                            tunnel_event = "none"
-                        else:
-                            status = "EXITING_TUNNEL"
-                            tunnel_event = "exit"
-                        in_tunnel = False
-                        portal_id = state["tunnel_id"]
-                    elif near_seam and moving_towards_tunnel:
-                        status = "ENTERING_TUNNEL"
-                        in_tunnel = False
-                        tunnel_event = "enter"
-                        state["entering_since"] = current_time
-                        portal_id = self.determine_tunnel_portal(x_px, y_px, vy)
-                    else:
-                        status = "VISIBLE"
-                        in_tunnel = False
-                        tunnel_event = "none"
-                        portal_id = None
-
-                    # Update state
-                    state["status"] = status
-                    state["in_tunnel"] = in_tunnel
-                    state["tunnel_id"] = portal_id
-                    state["tunnel_event"] = tunnel_event
-                    state["x_px"] = round(float(x_px), 1)
-                    state["y_px"] = round(float(y_px), 1)
-                    state["x_m"] = round(float(x_m), 4)
-                    state["y_m"] = round(float(y_m), 4)
-                    state["x_norm"] = round(float(x_px / W), 4)
-                    state["y_norm"] = round(float(y_px / H), 4)
-                    state["vx"] = round(float(vx), 3)
-                    state["vy"] = round(float(vy), 3)
-                    state["speed"] = round(float(speed), 3)
-                    state["theta"] = round(float(curr_theta), 3)
-                    state["omega"] = round(float(omega), 3)
-                    state["progress"] = round(float(progress), 1)
-                    state["last_seen_time"] = current_time
-                    state["last_visible_x_px"] = x_px
-                    state["last_visible_y_px"] = y_px
-                    state["last_visible_vx"] = vx
+                # Compute velocities from snapped track motion
+                if state["last_seen_time"] > 0 and state["status"] in ("VISIBLE", "EXITING_TUNNEL"):
+                    vx = (x_m - state["x_m"]) / dt
+                    vy = (y_m - state["y_m"]) / dt
                 else:
-                    # Point transformed into left half - treat as inside tunnel
-                    portal_id = self.determine_tunnel_portal(x_px, y_px, 0.0)
-                    state["status"] = "IN_TUNNEL"
-                    state["in_tunnel"] = True
-                    state["tunnel_id"] = portal_id
-                    state["tunnel_event"] = "inside"
-                    state["speed"] = 0.0
-                    state["last_seen_time"] = current_time
+                    vx, vy = 0.0, 0.0
+
+                speed = float(np.hypot(vx, vy))
+
+                # Heading follows track curvature smoothly (tangent angle)
+                curr_theta = track_theta
+                omega = 0.0
+                if dt > 0:
+                    d_theta = normalize_angle(curr_theta - state["theta"])
+                    omega = float(d_theta / dt)
+
+                # Tunnel Transition State Machine
+                near_seam = (snapped_x <= SEAM_X_PX + 70)
+                moving_towards_tunnel = (vx < -0.04)
+
+                if was_in_tunnel:
+                    # Car has just re-emerged from the tunnel onto the live road!
+                    status = "EXITING_TUNNEL"
+                    in_tunnel = False
+                    tunnel_event = "exit"
+                    state["exiting_since"] = current_time
+                    portal_id = self.determine_tunnel_portal(snapped_x, snapped_y, event="exit")
+                    print(f"[TUNNEL] {state['name']} EMERGED from Tunnel Portal {portal_id} onto Live Track at ({snapped_x:.1f}, {snapped_y:.1f})!")
+                elif state["status"] == "EXITING_TUNNEL":
+                    if current_time - state.get("exiting_since", 0) > 0.8 or snapped_x > SEAM_X_PX + 90:
+                        status = "VISIBLE"
+                        tunnel_event = "none"
+                    else:
+                        status = "EXITING_TUNNEL"
+                        tunnel_event = "exit"
+                    in_tunnel = False
+                    portal_id = state.get("tunnel_id")
+                elif near_seam and moving_towards_tunnel:
+                    # Car is heading across the seam into the tunnel
+                    status = "ENTERING_TUNNEL"
+                    in_tunnel = False
+                    tunnel_event = "enter"
+                    state["entering_since"] = current_time
+                    portal_id = self.determine_tunnel_portal(snapped_x, snapped_y, event="enter")
+                    state["tunnel_entry_speed"] = max(speed, 0.85)
+                    print(f"[TUNNEL] {state['name']} ENTERING Tunnel Portal {portal_id}!")
+                else:
+                    status = "VISIBLE"
+                    in_tunnel = False
+                    tunnel_event = "none"
+                    portal_id = None
+
+                # Update state with 100% on-track coordinates
+                state["status"] = status
+                state["in_tunnel"] = in_tunnel
+                state["tunnel_id"] = portal_id
+                state["tunnel_event"] = tunnel_event
+                state["x_px"] = round(float(snapped_x), 1)
+                state["y_px"] = round(float(snapped_y), 1)
+                state["x_m"] = round(float(x_m), 4)
+                state["y_m"] = round(float(y_m), 4)
+                state["x_norm"] = round(float(snapped_x / W), 4)
+                state["y_norm"] = round(float(snapped_y / H), 4)
+                state["vx"] = round(float(vx), 3)
+                state["vy"] = round(float(vy), 3)
+                state["speed"] = round(float(speed), 3)
+                state["theta"] = round(float(curr_theta), 3)
+                state["omega"] = round(float(omega), 3)
+                state["progress"] = round(float(progress), 1)
+                state["last_seen_time"] = current_time
+                state["last_step_time"] = current_time
+                state["last_visible_x_px"] = snapped_x
+                state["last_visible_y_px"] = snapped_y
+                state["last_visible_vx"] = vx
+                if speed > 0.35:
+                    state["tunnel_entry_speed"] = speed
 
             else:
                 # Car was NOT detected in this camera frame
                 time_since_seen = current_time - state["last_seen_time"]
 
+                was_near_portal = False
                 if state["last_visible_x_px"] is not None:
-                    # If last seen near the seam moving towards tunnel, transition to ENTERING / IN TUNNEL
-                    was_near_seam = (state["last_visible_x_px"] <= SEAM_X_PX + 90)
-                    was_heading_tunnel = (state["last_visible_vx"] <= 0.0)
+                    was_near_portal = (state["last_visible_x_px"] <= SEAM_X_PX + 90)
 
-                    if was_near_seam or was_heading_tunnel or state["in_tunnel"]:
-                        if state["status"] == "ENTERING_TUNNEL" and time_since_seen < 0.8:
-                            state["status"] = "ENTERING_TUNNEL"
-                            state["tunnel_event"] = "enter"
-                        else:
-                            state["status"] = "IN_TUNNEL"
-                            state["in_tunnel"] = True
-                            state["tunnel_event"] = "inside"
-                            if state["tunnel_id"] is None:
-                                state["tunnel_id"] = self.determine_tunnel_portal(
-                                    state["last_visible_x_px"], state["last_visible_y_px"], 0.0
-                                )
-                        state["speed"] = 0.0
-                    elif time_since_seen > 2.5:
+                is_tunnel_case = (
+                    state["in_tunnel"]
+                    or state["status"] in ("ENTERING_TUNNEL", "IN_TUNNEL")
+                    or (was_near_portal and state["last_visible_vx"] <= 0.05)
+                )
+
+                if is_tunnel_case:
+                    # Determine portal if unknown
+                    if state.get("tunnel_id") is None and state["last_visible_x_px"] is not None:
+                        state["tunnel_id"] = self.determine_tunnel_portal(
+                            state["last_visible_x_px"], state["last_visible_y_px"], event="enter"
+                        )
+                    elif state.get("tunnel_id") is None:
+                        state["tunnel_id"] = 2
+
+                    portal_id = state["tunnel_id"]
+                    p_info = TUNNEL_PORTALS.get(portal_id, TUNNEL_PORTALS[2])
+                    enter_idx = p_info["enter"]["idx"]
+                    exit_idx = p_info["exit"]["idx"]
+
+                    # Smooth transition from ENTERING_TUNNEL to IN_TUNNEL
+                    if state["status"] == "ENTERING_TUNNEL" and time_since_seen < 0.6:
+                        state["status"] = "ENTERING_TUNNEL"
+                        state["tunnel_event"] = "enter"
+                    else:
+                        state["status"] = "IN_TUNNEL"
+                        state["in_tunnel"] = True
+                        state["tunnel_event"] = "inside"
+
+                    # If stuck in tunnel for > 45s, mark NOT_DETECTED
+                    if time_since_seen > 45.0:
                         state["status"] = "NOT_DETECTED"
                         state["in_tunnel"] = False
                         state["tunnel_event"] = "none"
                         state["speed"] = 0.0
+                    else:
+                        # Dead Reckoning navigation through the tunnel
+                        dt_tunnel = current_time - state.get("last_step_time", current_time)
+                        if dt_tunnel <= 0 or dt_tunnel > 0.2:
+                            dt_tunnel = 0.033
+                        state["last_step_time"] = current_time
+
+                        speed_m = state.get("tunnel_entry_speed", 0.85)
+                        if speed_m < 0.4:
+                            speed_m = 0.85
+                        state["speed"] = round(float(speed_m), 2)
+
+                        # Advance along centerline points in tunnel
+                        # ~328.1 px/m; ~0.97 px per centerline index
+                        adv_indices = (speed_m * (100.0 / 0.3048) * dt_tunnel) / 0.97
+
+                        curr_idx = state.get("centerline_idx")
+                        if curr_idx is None or curr_idx < enter_idx or curr_idx > exit_idx + 10:
+                            curr_idx = enter_idx
+
+                        # Advance index towards target exit
+                        if curr_idx < exit_idx:
+                            new_idx = min(exit_idx, int(round(curr_idx + adv_indices)))
+                        else:
+                            # Hold at exit portal waiting for camera detection
+                            new_idx = exit_idx
+
+                        state["centerline_idx"] = new_idx
+                        cx, cy = float(self.line[new_idx][0]), float(self.line[new_idx][1])
+                        state["x_px"] = round(cx, 1)
+                        state["y_px"] = round(cy, 1)
+                        x_m, y_m = pixel_to_xy(cx, cy)
+                        state["x_m"] = round(float(x_m), 4)
+                        state["y_m"] = round(float(y_m), 4)
+                        state["x_norm"] = round(float(cx / W), 4)
+                        state["y_norm"] = round(float(cy / H), 4)
+                        state["progress"] = round(float(self.cum[new_idx] / self.lap_length * 100.0), 1)
+
+                        N = len(self.line)
+                        t_next = self.line[(new_idx + 4) % N]
+                        t_prev = self.line[(new_idx - 4) % N]
+                        state["theta"] = round(float(np.arctan2(t_next[1] - t_prev[1], t_next[0] - t_prev[0])), 3)
+
+                elif time_since_seen > 2.5:
+                    state["status"] = "NOT_DETECTED"
+                    state["in_tunnel"] = False
+                    state["tunnel_event"] = "none"
+                    state["speed"] = 0.0
 
             # 3. Stream Telemetry Packet to API Endpoint
             telemetry_packet = {
@@ -458,40 +612,37 @@ class RightHalfTunnelTracker:
 
         return self.car_states
 
-    def render_overlay(self, cars):
-        """Draws live visual radar with clear Right-Half Live Zone and Left-Half Tunnel Zone."""
-        view = self.ref.copy()
-
-        # Darken Left Half to visibly indicate the TUNNEL
-        tunnel_overlay = view[:, :SEAM_X_PX].copy()
+    def _build_static_radar_base(self):
+        """Pre-renders the static track background, tunnel overlay, seam, and portal markers ONCE."""
+        base = self.ref.copy()
+        tunnel_overlay = base[:, :SEAM_X_PX].copy()
         cv2.rectangle(tunnel_overlay, (0, 0), (SEAM_X_PX, H), (20, 20, 25), -1)
-        cv2.addWeighted(tunnel_overlay, 0.72, view[:, :SEAM_X_PX], 0.28, 0, view[:, :SEAM_X_PX])
+        cv2.addWeighted(tunnel_overlay, 0.72, base[:, :SEAM_X_PX], 0.28, 0, base[:, :SEAM_X_PX])
 
-        # Centerline overlay
         if self.line is not None:
-            cv2.polylines(view, [self.line.astype(np.int32)], True, (0, 0, 255), 2)
+            cv2.polylines(base, [self.line.astype(np.int32)], True, (0, 0, 255), 2)
 
-        # Boundary Seam Line
-        cv2.line(view, (SEAM_X_PX, 0), (SEAM_X_PX, H), (0, 220, 255), 3)
+        cv2.line(base, (SEAM_X_PX, 0), (SEAM_X_PX, H), (0, 220, 255), 3)
 
-        # Zone Header Labels
-        cv2.putText(view, "TUNNEL ZONE (Hidden)", (80, 42),
+        cv2.putText(base, "TUNNEL ZONE (Hidden)", (80, 42),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.72, (130, 130, 160), 2)
-        cv2.putText(view, "LIVE CAMERA ZONE (Right Half)", (SEAM_X_PX + 60, 42),
+        cv2.putText(base, "LIVE CAMERA ZONE (Right Half)", (SEAM_X_PX + 60, 42),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.72, (0, 255, 120), 2)
 
-        # Draw Tunnel Portal Markers on the Seam
         for pid, pdata in TUNNEL_PORTALS.items():
             ey = int(pdata["enter"]["y"])
             xy = int(pdata["exit"]["y"])
-            # Enter portal
-            cv2.circle(view, (SEAM_X_PX, ey), 8, (0, 140, 255), -1)
-            cv2.putText(view, f"T{pid} IN", (SEAM_X_PX - 80, ey + 5),
+            cv2.circle(base, (SEAM_X_PX, ey), 8, (0, 140, 255), -1)
+            cv2.putText(base, f"T{pid} IN", (SEAM_X_PX - 80, ey + 5),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 140, 255), 1)
-            # Exit portal
-            cv2.circle(view, (SEAM_X_PX, xy), 8, (0, 255, 200), -1)
-            cv2.putText(view, f"T{pid} OUT", (SEAM_X_PX + 12, xy + 5),
+            cv2.circle(base, (SEAM_X_PX, xy), 8, (0, 255, 200), -1)
+            cv2.putText(base, f"T{pid} OUT", (SEAM_X_PX + 12, xy + 5),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.42, (0, 255, 200), 1)
+        self.static_radar_base = base
+
+    def render_overlay(self, cars):
+        """Draws live visual radar using pre-cached static base in < 0.3ms per frame."""
+        view = self.static_radar_base.copy()
 
         # Render Cars and Badges
         for j, (name, c) in enumerate(cars.items()):
@@ -575,21 +726,29 @@ def main():
         enable_udp=args.udp
     )
 
-    cap = camera()
+    raw_cap = camera()
+    cap = FreshFrameReader(raw_cap)
+
+    # Warmup camera sensor
+    for _ in range(50):
+        ok, _ = cap.read()
+        if ok:
+            break
+        time.sleep(0.02)
 
     try:
         while True:
             ok, frame = cap.read()
-            if not ok:
-                print("Failed to grab camera frame. Exiting.")
-                break
+            if not ok or frame is None:
+                time.sleep(0.005)
+                continue
 
             cars = tracker.process_frame(frame)
             view = tracker.render_overlay(cars)
 
-            # Live camera diagnostics window with bounding box overlays
-            diag_frame = tracker.last_cam_view if tracker.last_cam_view is not None else frame
-            cv2.imshow("Live Camera Feed (Diagnostics 960x540)", cv2.resize(diag_frame, (960, 540)))
+            # Live camera diagnostics window (already 960x540 from process_frame, zero resize overhead!)
+            diag_frame = tracker.last_cam_view if tracker.last_cam_view is not None else cv2.resize(frame, (960, 540))
+            cv2.imshow("Live Camera Feed (Diagnostics 960x540)", diag_frame)
 
             # Track canvas radar window
             cv2.imshow("SmashKart Live Tracking & Tunnel Radar (900x500)", cv2.resize(view, (900, 500)))

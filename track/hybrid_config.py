@@ -100,13 +100,13 @@ SEAM_X_PX = int(W // 2)  # 900 px - Boundary dividing Left Half (Tunnel) and Rig
 TUNNEL_PORTALS = {
     1: {
         'name': 'Tunnel Portal 1',
-        'enter': {'x': 900.0, 'y': 819.0, 'progress': 7.3},
-        'exit':  {'x': 900.0, 'y': 706.0, 'progress': 9.9},
+        'enter': {'x': 900.0, 'y': 819.0, 'progress': 7.3, 'idx': 482},
+        'exit':  {'x': 900.0, 'y': 706.0, 'progress': 9.9, 'idx': 655},
     },
     2: {
         'name': 'Tunnel Portal 2 (Main Tunnel)',
-        'enter': {'x': 900.0, 'y': 482.0, 'progress': 20.4},
-        'exit':  {'x': 900.0, 'y': 357.0, 'progress': 58.8},
+        'enter': {'x': 900.0, 'y': 482.0, 'progress': 20.4, 'idx': 1353},
+        'exit':  {'x': 900.0, 'y': 357.0, 'progress': 58.8, 'idx': 3909},
     }
 }
 
