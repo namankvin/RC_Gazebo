@@ -423,6 +423,41 @@ body {
   text-shadow: 0 0 10px rgba(250, 204, 21, 0.4);
 }
 
+/* ================= CENTERLINE & RED WAYPOINT POINTS ================= */
+.centerline-ghost {
+  transition: opacity 0.3s ease;
+}
+
+.centerline-live {
+  transition: opacity 0.3s ease;
+  filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.4));
+}
+
+.centerline-points-group {
+  transition: opacity 0.3s ease;
+}
+
+.centerline-dot {
+  cursor: pointer;
+  transition: r 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), fill 0.2s ease, stroke-width 0.2s ease;
+}
+
+.centerline-dot:hover {
+  r: 6px !important;
+  fill: #FF2E2E !important;
+  stroke: #FFFFFF !important;
+  stroke-width: 1.6px !important;
+  filter: drop-shadow(0 0 8px rgba(255, 46, 46, 0.9));
+}
+
+.centerline-dot.active-nearest {
+  r: 6.5px !important;
+  fill: #FACC15 !important;
+  stroke: #FFFFFF !important;
+  stroke-width: 2px !important;
+  filter: drop-shadow(0 0 12px rgba(250, 204, 21, 0.95));
+}
+
 /* ================= LEADERBOARD SIDEBAR (RIGHT COLUMN) ================= */
 .leaderboard-sidebar {
   display: flex;

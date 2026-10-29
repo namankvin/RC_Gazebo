@@ -1,7 +1,7 @@
 import cv2, numpy as np
 from pathlib import Path
 P=Path(__file__).resolve().parent
-CAMERA_INDEX=0; CAM_W=1920; CAM_H=1080
+CAMERA_INDEX=1; CAM_W=1920; CAM_H=1080
 W=1800; H=1000; PX_PER_M=100/0.3048
 # Right-Half physical marker coordinates in metres (Origin (0,0) is full-track Top-Left / outer corner of Tunnel)
 # Center seam is at x = 9 ft (2.7432 m). Right edge is at x = 18 ft (5.4864 m).
@@ -17,33 +17,32 @@ HALVES = {'right': RIGHT_HALF_TAGS}
 
 # Calibrated from live camera under normal, flashlight, and shadow lighting
 # Calibrated robust HSV profiles (with high-saturation floor-rejection thresholds)
+# CAR 1 = Crimson Red, CAR 2 = Royal Blue, CAR 3 = Vibrant Neon Orange
 CAR_CONFIGS = {
     'Car 1 Red': [
         # Standard Red (lower hue band)
-        (np.array([0, 80, 70]), np.array([12, 255, 255])),
+        (np.array([0, 110, 80]), np.array([10, 255, 255])),
         # Standard Red (upper hue wrap-around band)
-        (np.array([166, 80, 70]), np.array([179, 255, 255])),
-        # High-saturation warm highlight/orange shift (S >= 100 strictly rejects wood floor/skin/desk)
-        (np.array([16, 100, 110]), np.array([32, 255, 255])),
+        (np.array([168, 110, 80]), np.array([179, 255, 255])),
     ],
     'Car 2 Blue': [
-        # Blue car (S >= 80 strictly rejects white/gray glare)
-        (np.array([82, 80, 90]), np.array([115, 255, 255])),
+        # Royal / Electric Blue (S >= 110 strictly rejects white road glare)
+        (np.array([95, 110, 80]), np.array([125, 255, 255])),
     ],
-    'Car 3 Green': [
-        # Green car (S >= 100 strictly rejects ambient green turf/floor which has S <= 85)
-        (np.array([48, 100, 90]), np.array([70, 255, 255])),
+    'Car 3 Orange': [
+        # Vibrant Neon Orange (Hue 12-26: completely isolated from Red 0-10 and Green floor 40-75)
+        (np.array([12, 120, 95]), np.array([26, 255, 255])),
     ]
 }
-COLORS = {'Car 1 Red': (0, 0, 255), 'Car 2 Blue': (255, 0, 0), 'Car 3 Green': (0, 255, 0)}
+COLORS = {'Car 1 Red': (0, 0, 255), 'Car 2 Blue': (255, 0, 0), 'Car 3 Orange': (0, 140, 255)}
 def camera():
  cap=cv2.VideoCapture(CAMERA_INDEX,cv2.CAP_DSHOW)
  if not cap.isOpened(): raise RuntimeError('Webcam unavailable')
  cap.set(cv2.CAP_PROP_FOURCC,cv2.VideoWriter_fourcc(*'MJPG'))
  cap.set(cv2.CAP_PROP_FRAME_WIDTH,CAM_W);cap.set(cv2.CAP_PROP_FRAME_HEIGHT,CAM_H)
  cap.set(cv2.CAP_PROP_FPS,30)
- cap.set(cv2.CAP_PROP_AUTO_WB,0);cap.set(cv2.CAP_PROP_WB_TEMPERATURE,5500)
- cap.set(cv2.CAP_PROP_BRIGHTNESS,100)
+ # Enable hardware automatic white balance for natural true-to-life colors
+ cap.set(cv2.CAP_PROP_AUTO_WB,1)
  return cap
 def detector():
  params=cv2.aruco.DetectorParameters()
@@ -120,3 +119,6 @@ def load_right_homography():
             return np.load(cand), cand.name
     raise FileNotFoundError("No homography matrix found (checked H_right_live.npy, H_right.npy, perspective_matrix.npy)")
 
+# Desk ESP32 Serial Bridge (USB-to-ESP-NOW transmitter)
+ESP_SERIAL_PORT = os.getenv('ESP_SERIAL_PORT', 'auto')
+ESP_BAUDRATE = int(os.getenv('ESP_BAUDRATE', '115200'))

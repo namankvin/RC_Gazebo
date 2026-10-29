@@ -23,7 +23,7 @@ CAR_CONFIGS = {
         ],
         "color": (255, 0, 0),
     },
-    "Car 3 Green": {
+    "Car 3 Orange": {
         "ranges": [
             # Measured Green: normal, flashlight, shadow (H=57..59, S=106..115, V=169..227)
             (np.array([46, 45, 95]), np.array([72, 255, 255])),

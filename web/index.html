@@ -67,7 +67,8 @@
             <span class="stage-badge">SEAM AT X = 900 PX (2.74 M)</span>
           </div>
           <div class="stage-tools">
-            <button id="btn-centerline-toggle" class="btn-tool active" title="Toggle Centerline Display">DASH LINE</button>
+            <button id="btn-centerline-toggle" class="btn-tool active" title="Toggle Centerline Dashed Line">DASH LINE</button>
+            <button id="btn-points-toggle" class="btn-tool active" title="Toggle Centerline Red Points">RED POINTS</button>
             <button id="btn-tags-toggle" class="btn-tool active" title="Toggle Car HUD Labels">CAR TAGS</button>
             <button id="btn-trails-toggle" class="btn-tool active" title="Toggle Car Motion Trails">TRAILS</button>
           </div>
@@ -135,6 +136,19 @@
               <clipPath id="right-live-clip">
                 <rect x="900" y="0" width="900" height="1000"/>
               </clipPath>
+
+              <!-- Headlight Beam Projection Gradient -->
+              <linearGradient id="headlight-beam" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+                <stop offset="30%" stop-color="#FEF08A" stop-opacity="0.5"/>
+                <stop offset="75%" stop-color="#FDE047" stop-opacity="0.15"/>
+                <stop offset="100%" stop-color="#FDE047" stop-opacity="0"/>
+              </linearGradient>
+
+              <!-- Car Drop Shadow -->
+              <filter id="car-shadow" x="-50%" y="-50%" width="200%" height="200%">
+                <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#000000" flood-opacity="0.75"/>
+              </filter>
             </defs>
 
             <!-- Outer Canvas Board Background -->
@@ -197,21 +211,25 @@
             <!-- ================= ROADWAY & CENTERLINE LAYER ================= -->
             <!-- Ghosted Tunnel Road (Left of Seam, clipped to x < 900) -->
             <path id="tunnel-road" class="tunnel-road-path" d="" fill="#182436" fill-rule="evenodd" opacity="0.32" clip-path="url(#left-tunnel-clip)"/>
-            <!-- Solid Live Road Surface (Right of Seam, clipped to x >= 900) -->
-            <path id="live-road" class="live-road-path" d="" fill="#2D3F55" fill-rule="evenodd" stroke="#3D5677" stroke-width="2.5" clip-path="url(#right-live-clip)"/>
+            <!-- Solid Live Road Surface (Full Track with stroke and fill) -->
+            <path id="live-road" class="live-road-path" d="" fill="#2D3F55" fill-rule="evenodd" stroke="#3D5677" stroke-width="2.5"/>
 
             <!-- Centerline Dashed Path -->
             <path id="track-centerline-ghost" class="centerline-ghost" d="" fill="none" stroke="#EF4444" stroke-width="2" stroke-dasharray="10 10" opacity="0.18" clip-path="url(#left-tunnel-clip)"/>
-            <path id="track-centerline" class="centerline-live" d="" fill="none" stroke="#EF4444" stroke-width="2.8" stroke-dasharray="14 10" opacity="0.95" clip-path="url(#right-live-clip)"/>
+            <path id="track-centerline" class="centerline-live" d="" fill="none" stroke="#EF4444" stroke-width="2.8" stroke-dasharray="14 10" opacity="0.95"/>
 
-            <!-- Start / Finish Line Checkered Block (Matching Reference Photo) -->
-            <g id="finish-line-group" transform="translate(1300, 822)">
-              <!-- White dashed lane guide -->
-              <line x1="0" y1="6" x2="68" y2="6" stroke="#FFFFFF" stroke-width="3" stroke-dasharray="9 6"/>
-              <!-- Checkered Flag Block -->
-              <rect x="80" y="0" width="24" height="12" fill="url(#checkered-pattern)" stroke="#CBD5E1" stroke-width="1"/>
-              <!-- Label -->
-              <text x="115" y="10" class="finish-text">🏁 START / FINISH</text>
+            <!-- Centerline Individual Red Points Waypoints Layer -->
+            <g id="centerline-points-layer" class="centerline-points-group"></g>
+
+            <!-- Start / Finish Line Checkered Block (Aligned with Waypoint 0 at x=1446, y=841) -->
+            <g id="finish-line-group" transform="translate(1446, 841)">
+              <!-- White line crossing the track vertically -->
+              <line x1="0" y1="-30" x2="0" y2="26" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="8 4"/>
+              <!-- Checkered Flag Block Strip -->
+              <rect x="-5" y="-28" width="10" height="54" fill="url(#checkered-pattern)" stroke="#CBD5E1" stroke-width="1" opacity="0.9"/>
+              <!-- Label Banner -->
+              <rect x="-55" y="-50" width="110" height="18" rx="4" fill="#0F172A" stroke="#FACC15" stroke-width="1.2"/>
+              <text x="0" y="-37" class="finish-text" text-anchor="middle" fill="#FACC15" font-weight="bold" font-size="10">🏁 START / FINISH</text>
             </g>
 
             <!-- ================= CENTER SEAM HAZARD DIVIDER (X = 900) ================= -->

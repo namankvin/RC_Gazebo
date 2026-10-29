@@ -1,7 +1,8 @@
 import cv2, numpy as np
+import sys
 
-# >>> TODO: REPLACE THIS <<< Match your working camera index
-CAMERA_INDEX = 0
+# Index 1 is external USB webcam; Index 0 is internal laptop camera
+CAMERA_INDEX = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 
 def open_camera(index):
     cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
@@ -9,8 +10,8 @@ def open_camera(index):
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920); cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
     cap.set(cv2.CAP_PROP_FPS, 30)
-    cap.set(cv2.CAP_PROP_AUTO_WB, 0); cap.set(cv2.CAP_PROP_WB_TEMPERATURE, 5500)
-    cap.set(cv2.CAP_PROP_BRIGHTNESS, 100)
+    # Enable hardware automatic white balance for natural true-to-life colors
+    cap.set(cv2.CAP_PROP_AUTO_WB, 1)
     return cap
 
 cap = open_camera(CAMERA_INDEX); last = None
