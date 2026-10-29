@@ -52,12 +52,7 @@ geom_data = {
     "road_path": road_svg,
     "centerline_path": centerline_svg,
     "finish_line": finish_pt,
-    "portals": [
-        {"id": 1, "type": "enter", "x": 900.0, "y": 819.0, "label": "TUNNEL ENTER 1"},
-        {"id": 1, "type": "exit", "x": 900.0, "y": 706.0, "label": "TUNNEL EXIT 1"},
-        {"id": 2, "type": "enter", "x": 900.0, "y": 482.0, "label": "TUNNEL PORTAL"},
-        {"id": 2, "type": "exit", "x": 900.0, "y": 357.0, "label": "TUNNEL EXIT 2"}
-    ]
+    "portals": []
 }
 
 # 4. Save to track/track_geometry.json
@@ -67,9 +62,10 @@ print("Updated track/track_geometry.json")
 
 # 5. Save to web/track_geometry.json
 web_geom = P.parent / "web" / "track_geometry.json"
-with open(web_geom, "w") as f:
-    json.dump(geom_data, f, indent=2)
-print("Updated web/track_geometry.json")
+if web_geom.parent.exists():
+    with open(web_geom, "w") as f:
+        json.dump(geom_data, f, indent=2)
+    print("Updated web/track_geometry.json")
 
 # 6. Keep web/app.js TRACK_DATA fallback in sync
 app_js_path = P.parent / "web" / "app.js"
@@ -81,8 +77,5 @@ if app_js_path.exists():
   centerline_path: {json.dumps(centerline_svg)}
 }};'''
     app_content = re.sub(r'const TRACK_DATA = \{[\s\S]*?\};', new_track_data, app_content, count=1)
-    app_content = app_content.replace('x_px: 1368.0,\n        y_px: 840.0,', 'x_px: 1446.0,\n        y_px: 841.0,')
-    app_content = app_content.replace('target_x: 1368.0,\n        target_y: 840.0,', 'target_x: 1446.0,\n        target_y: 841.0,')
     app_js_path.write_text(app_content, encoding="utf-8")
     print("Updated web/app.js TRACK_DATA fallback!")
-

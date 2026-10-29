@@ -26,7 +26,7 @@ ref_path = P / "track_reference.png"
 if not ref_path.exists():
     raise FileNotFoundError(
         f"Missing {ref_path}.\n"
-        f"Please run 'python track/recalibrate_right.py' first to capture the live track reference."
+        f"Please run 'python track/recalibrate_track.py' first to capture the live track reference."
     )
 
 image = cv2.imread(str(ref_path))
@@ -60,38 +60,42 @@ def mouse_callback(event, x, y, flags, param):
     if event == cv2.EVENT_LBUTTONDOWN:
         painting_mode = 255
         last_pt = (cx, cy)
-        cv2.circle(mask, (cx, cy), brush_radius, 255, -1)
+        cv2.circle(mask, last_pt, brush_radius, 255, -1)
+
     elif event == cv2.EVENT_RBUTTONDOWN:
         painting_mode = 0
         last_pt = (cx, cy)
-        cv2.circle(mask, (cx, cy), brush_radius, 0, -1)
+        cv2.circle(mask, last_pt, brush_radius, 0, -1)
+
+    elif event == cv2.EVENT_MOUSEMOVE:
+        if painting_mode is not None:
+            pt = (cx, cy)
+            if last_pt is not None:
+                cv2.line(mask, last_pt, pt, painting_mode, brush_radius * 2)
+                cv2.circle(mask, pt, brush_radius, painting_mode, -1)
+            last_pt = pt
+
     elif event in (cv2.EVENT_LBUTTONUP, cv2.EVENT_RBUTTONUP):
         painting_mode = None
         last_pt = None
-    elif event == cv2.EVENT_MOUSEMOVE and painting_mode is not None:
-        if last_pt is not None:
-            # Draw smooth stroke line between mouse events to prevent dashed gaps
-            cv2.line(mask, last_pt, (cx, cy), painting_mode, brush_radius * 2)
-            cv2.circle(mask, (cx, cy), brush_radius, painting_mode, -1)
-        last_pt = (cx, cy)
 
 def main():
-    global brush_radius, mask
+    global mask, brush_radius
 
-    window_name = "Paint Track Mask (1260x700 - Auto Scaled)"
+    window_name = "SmashKart - Paint Drivable Track Mask"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(window_name, 1260, 700)
     cv2.setMouseCallback(window_name, mouse_callback)
 
     print("=" * 70)
-    print("INTERACTIVE TRACK MASKING TOOL")
+    print("INTERACTIVE TRACK MASKING TOOL (Single Track)")
     print("=" * 70)
     print("Instructions:")
-    print("  1. Hold LEFT CLICK and drag along the entire drivable track surface.")
-    print("  2. Hold RIGHT CLICK to erase accidental paint outside the borders.")
-    print("  3. Use [+] and [-] to adjust brush size.")
-    print("  4. Press [S] to save track_mask.png.")
-    print("  5. Press [R] to reset/clear canvas.")
+    print("  1. Hold LEFT CLICK and drag to paint the green drivable corridor.")
+    print("  2. Hold RIGHT CLICK and drag to erase mistakes outside the road.")
+    print("  3. Use [+] / [-] keys to adjust brush size.")
+    print("  4. Press [R] to reset and clear the canvas.")
+    print("  5. Press [S] to save and lock in track_mask.png.")
     print("  6. Press [Q] to quit.")
     print("=" * 70)
 
@@ -102,9 +106,6 @@ def main():
         overlay = image.copy()
         overlay[mask == 255] = (0, 255, 0)
         display = cv2.addWeighted(image, 0.65, overlay, 0.35, 0)
-
-        # Draw center seam reference line
-        cv2.line(display, (900, 0), (900, 1000), (0, 220, 255), 2)
 
         # Top HUD Banner
         cv2.rectangle(display, (0, 0), (W_img, 45), (15, 15, 20), -1)
@@ -123,20 +124,19 @@ def main():
             print("=" * 60 + "\n")
             break
         elif key == ord('r'):
-            mask[:] = 0
-            print("[Mask Tool] Mask cleared.")
+            mask = np.zeros((H_img, W_img), dtype=np.uint8)
+            print("[Mask Tool] Mask cleared. Ready for fresh trace.")
         elif key in (ord('+'), ord('=')):
             brush_radius = min(120, brush_radius + 4)
-            print(f"[Mask Tool] Brush size: {brush_radius}px")
         elif key in (ord('-'), ord('_')):
             brush_radius = max(4, brush_radius - 4)
-            print(f"[Mask Tool] Brush size: {brush_radius}px")
         elif key == ord('q'):
             break
 
     cv2.destroyAllWindows()
-    if not saved:
-        print("[Mask Tool] Exited without saving.")
+
+    if not saved and not mask_path.exists():
+        print("Notice: Exited without creating track_mask.png.")
 
 if __name__ == "__main__":
     main()

@@ -1,3 +1,15 @@
+"""
+build_manual_doc.py - Generates the Complete Event-Day & Testing Manual (.docx)
+==============================================================================
+Creates a professional, fully styled Microsoft Word (.docx) manual covering:
+  1. Full-Track 4-ArUco Vision Architecture & Ground Rules
+  2. Physical Hardware Setup & Marker Positioning
+  3. Step-by-Step Event-Day Calibration Sequence (Zero Assumption)
+  4. Quick Re-Testing & Emergency Recovery Sequences
+  5. Complete Python Code Listings for all OpenCV Tools
+  6. Command Cheatsheet & Operational Troubleshooting
+"""
+
 import docx
 from docx import Document
 from docx.shared import Inches, Pt, RGBColor
@@ -9,14 +21,15 @@ from pathlib import Path
 
 def create_document():
     doc = Document()
-    
+    _DIR = Path(__file__).resolve().parent
+
     # Page setup - 0.75 in margins
     for section in doc.sections:
         section.top_margin = Inches(0.75)
         section.bottom_margin = Inches(0.75)
         section.left_margin = Inches(0.8)
         section.right_margin = Inches(0.8)
-        
+
     # Styles
     normal_style = doc.styles['Normal']
     normal_style.font.name = 'Calibri'
@@ -24,13 +37,13 @@ def create_document():
     normal_style.font.color.rgb = RGBColor(30, 30, 30)
     normal_style.paragraph_format.line_spacing = 1.15
     normal_style.paragraph_format.space_after = Pt(4)
-    
+
     NAVY = RGBColor(0x1B, 0x36, 0x5D)
     SLATE = RGBColor(0x40, 0x5A, 0x72)
     DARK_BLUE = RGBColor(0x00, 0x4B, 0x87)
     ALERT_RED = RGBColor(0xBA, 0x1A, 0x1A)
     CODE_COLOR = RGBColor(0x20, 0x20, 0x20)
-    
+
     def add_title(text):
         p = doc.add_paragraph()
         p.paragraph_format.space_before = Pt(0)
@@ -50,7 +63,7 @@ def create_document():
         run.font.name = 'Calibri'
         run.font.size = Pt(9.5)
         run.font.color.rgb = SLATE
-        
+
         # Divider line
         p_hr = doc.add_paragraph()
         p_hr.paragraph_format.space_before = Pt(2)
@@ -72,6 +85,18 @@ def create_document():
         run.font.color.rgb = NAVY
         return p
 
+    def add_heading_2(text):
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(10)
+        p.paragraph_format.space_after = Pt(3)
+        p.paragraph_format.keep_with_next = True
+        run = p.add_run(text)
+        run.font.name = 'Calibri'
+        run.font.size = Pt(11)
+        run.bold = True
+        run.font.color.rgb = DARK_BLUE
+        return p
+
     def add_file_title(filename):
         p = doc.add_paragraph()
         p.paragraph_format.space_before = Pt(6)
@@ -89,10 +114,10 @@ def create_document():
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
         cell = table.cell(0, 0)
         cell.width = Inches(6.8)
-        
+
         shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="FFF8E7"/>')
         cell._tc.get_or_add_tcPr().append(shd)
-        
+
         borders = parse_xml(f'<w:tcBorders {nsdecls("w")}>'
                             f'<w:top w:val="single" w:sz="4" w:space="0" w:color="FFB300"/>'
                             f'<w:left w:val="single" w:sz="18" w:space="0" w:color="E65100"/>'
@@ -100,7 +125,7 @@ def create_document():
                             f'<w:right w:val="single" w:sz="4" w:space="0" w:color="FFB300"/>'
                             f'</w:tcBorders>')
         cell._tc.get_or_add_tcPr().append(borders)
-        
+
         cp = cell.paragraphs[0]
         cp.paragraph_format.space_before = Pt(4)
         cp.paragraph_format.space_after = Pt(4)
@@ -110,7 +135,7 @@ def create_document():
         r_title.font.size = Pt(10)
         r_title.font.bold = True
         r_title.font.color.rgb = RGBColor(0x99, 0x44, 0x00)
-        
+
         r_text = cp.add_run(text)
         r_text.font.name = 'Calibri'
         r_text.font.size = Pt(9.5)
@@ -131,10 +156,10 @@ def create_document():
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
         cell = table.cell(0, 0)
         cell.width = Inches(6.8)
-        
+
         shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="F4F6F8"/>')
         cell._tc.get_or_add_tcPr().append(shd)
-        
+
         borders = parse_xml(f'<w:tcBorders {nsdecls("w")}>'
                             f'<w:top w:val="single" w:sz="4" w:space="0" w:color="D0D7DE"/>'
                             f'<w:left w:val="single" w:sz="12" w:space="0" w:color="004B87"/>'
@@ -142,7 +167,7 @@ def create_document():
                             f'<w:right w:val="single" w:sz="4" w:space="0" w:color="D0D7DE"/>'
                             f'</w:tcBorders>')
         cell._tc.get_or_add_tcPr().append(borders)
-        
+
         cp = cell.paragraphs[0]
         cp.paragraph_format.space_before = Pt(3)
         cp.paragraph_format.space_after = Pt(3)
@@ -151,7 +176,7 @@ def create_document():
         r.font.name = 'Consolas'
         r.font.size = Pt(9)
         r.font.color.rgb = RGBColor(0x00, 0x33, 0x66)
-        
+
         doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
     def add_code_block(title_label, code_str):
@@ -168,10 +193,10 @@ def create_document():
         table.alignment = WD_TABLE_ALIGNMENT.CENTER
         cell = table.cell(0, 0)
         cell.width = Inches(6.8)
-        
+
         shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="F8F9FA"/>')
         cell._tc.get_or_add_tcPr().append(shd)
-        
+
         borders = parse_xml(f'<w:tcBorders {nsdecls("w")}>'
                             f'<w:top w:val="single" w:sz="4" w:space="0" w:color="E1E4E8"/>'
                             f'<w:left w:val="single" w:sz="8" w:space="0" w:color="1B365D"/>'
@@ -179,62 +204,81 @@ def create_document():
                             f'<w:right w:val="single" w:sz="4" w:space="0" w:color="E1E4E8"/>'
                             f'</w:tcBorders>')
         cell._tc.get_or_add_tcPr().append(borders)
-        
+
         cp = cell.paragraphs[0]
         cp.paragraph_format.space_before = Pt(4)
         cp.paragraph_format.space_after = Pt(4)
         cp.paragraph_format.line_spacing = 1.05
         cp.paragraph_format.left_indent = Inches(0.08)
-        
+
         r = cp.add_run(code_str.strip())
         r.font.name = 'Consolas'
         r.font.size = Pt(8.5)
         r.font.color.rgb = CODE_COLOR
-        
+
         doc.add_paragraph().paragraph_format.space_after = Pt(6)
 
-    # ---------------- DOCUMENT CONTENT ----------------
-    # ---------------- DOCUMENT CONTENT ----------------
-    add_title("SMASHKARTS — RIGHT-HALF CAMERA TRACKING & TUNNEL SYSTEM MANUAL")
-    add_subtitle("18 × 10 ft Live Overhead Camera Zone | Left-Half Tunnel Model | Direct Website API Telemetry Streaming")
+    def load_code(rel_path, fallback=""):
+        p = _DIR / rel_path
+        if p.exists():
+            return p.read_text(encoding="utf-8")
+        return fallback
 
-    # SECTION 0: Architecture & Replacement Checklist
-    add_heading_1("0. System Architecture, Coordinate System & Customization Checklist")
+    # =========================================================================
+    # DOCUMENT CONTENT
+    # =========================================================================
+    add_title("SMASHKARTS — COMPLETE FULL-TRACK 4-ARUCO VISION & EVENT-DAY MANUAL")
+    add_subtitle("18 × 10 ft Full Circuit Detection | 4-Corner Homography | 60 FPS OpenCV Tracker & Desk ESP-NOW Broadcaster")
+
+    # -------------------------------------------------------------------------
+    # SECTION 0: Architecture & Ground Rules
+    # -------------------------------------------------------------------------
+    add_heading_1("0. System Philosophy & Single-Track Architecture")
     doc.add_paragraph(
-        "Backup Architecture Overview:\n"
-        "The full racing track footprint is 18 × 10 ft (1800 × 1000 px, 100 px/ft), divided into two distinct functional zones at the center seam (X = 900 px):\n"
-        "• Right Half (Live Camera Zone, X in [900, 1800] px / [2.74, 5.49] m): Observed directly by a stationary 1080p overhead camera mounted 3.65 m above the track. OpenCV tracks car color centroids, applies roof parallax correction, maps pixels to real-world coordinates, computes velocity, speed, heading (theta), angular velocity (omega), centerline progress (%), and completed laps.\n"
-        "• Left Half (Tunnel Zone, X in [0, 900] px / [0.0, 2.74] m): Enclosed tunnel. The camera cannot see cars inside the tunnel. The tracking node runs a tunnel state machine detecting when cars are VISIBLE on the right half, ENTERING_TUNNEL (approaching seam heading left), IN_TUNNEL (inside the left half), and EXITING_TUNNEL (re-emerging onto the right half).\n"
-        "• Direct Website Telemetry Streamer: An asynchronous background thread in OpenCV streams real-time JSON packets via HTTP POST at 30 Hz directly to the website API endpoint (/api/telemetry). On-car ESP32 dead-reckoning is not required."
+        "Single-Track Vision Architecture Overview:\n"
+        "The SmashKart racing track footprint is 18 × 10 ft (1800 × 1000 px, 100 px/ft = 328.084 px/m). "
+        "The track is observed by a single stationary overhead 1080p camera mounted 11 to 14 ft above the floor, "
+        "capturing the entire circuit in real-time.\n\n"
+        "Core Technical Principles:\n"
+        "• 4 Outer Corner ArUco Markers (DICT_4X4_50): Tags 0, 1, 2, and 3 are fixed flat to the four outer corners of the physical circuit. "
+        "The perspective homography transforms the camera perspective directly to a standardized 1800 × 1000 px canvas.\n"
+        "• No Halves, No Merging, No Tunnel Blind Spots: The entire circuit is active live camera ground truth. Cars are continuously tracked across 100% of the lap without split-half stitching or artificial tunnel dropouts.\n"
+        "• Pure Physical Sensor Philosophy: OpenCV never guesses, extrapolates, or dead-reckons. When a car is detected by its HSV color roof, OpenCV sends exact ground-truth coordinates. When obscured or absent, OpenCV sends nothing.\n"
+        "• Drivable Road Mask (track_mask.png): A binary corridor mask guarantees that spectator shoes, colorful clothes, arena tape, and floor glare are 100% filtered out.\n"
+        "• Dual High-Speed Outputs: Broadcasts 60 FPS JSON telemetry to the HTML5 web dashboard over WebSocket (ws://127.0.0.1:8080) and transmits a 9-byte binary packet at 30 Hz via USB Serial to the Desk ESP32 transmitter for wireless ESP-NOW controller feedback."
     )
+
     doc.add_paragraph(
-        "Coordinate System & Origin Specification:\n"
-        "• Global Origin (0, 0): The top-left corner of the full track canvas / floor boundary (the outer corner of the Left Half / Tunnel).\n"
-        "• Axis Directions: +X points RIGHT (from Tunnel toward Camera Zone); +Y points DOWN (from top track edge to bottom track edge).\n"
-        "• Center Seam Boundary (X = 900 px / 2.74 m): Divides the Tunnel from the Live Camera Zone.\n"
-        "• Dual Coordinates Sent: Every telemetry packet sends both physical metric coordinates (x_m, y_m in metres) and track canvas pixels (x_px, y_px in [0, 1800] x [0, 1000]), plus normalized coordinates (x_norm, y_norm in [0, 1])."
+        "Coordinate System & Canvas Dimensions:\n"
+        "• Origin (0, 0): Outer Top-Left corner of the full track canvas.\n"
+        "• Width & Height: W = 1800 px (18 ft / 5.4864 m), H = 1000 px (10 ft / 3.048 m).\n"
+        "• Axis Directions: +X points RIGHT; +Y points DOWN.\n"
+        "• Marker Locations (TAG_XY):\n"
+        "    - Tag 0: Outer Top-Left Corner (0.0 m, 0.0 m) -> Canvas (0, 0)\n"
+        "    - Tag 1: Outer Top-Right Corner (5.486 m, 0.0 m) -> Canvas (1800, 0)\n"
+        "    - Tag 2: Outer Bottom-Right Corner (5.486 m, 3.048 m) -> Canvas (1800, 1000)\n"
+        "    - Tag 3: Outer Bottom-Left Corner (0.0 m, 3.048 m) -> Canvas (0, 1000)"
     )
 
     add_callout(
-        "CRITICAL: HARDWARE & NETWORK VALUES YOU MUST CONFIGURE",
-        "The following parameters are template placeholders in the code below and can be configured for your physical setup:\n\n"
-        "1. WEBSITE API ENDPOINT:\n"
-        "   • Set via CLI `--endpoint http://<IP>:3000/api/telemetry`, `API_ENDPOINT` environment variable, or in track/hybrid_config.py (default: http://localhost:3000/api/telemetry).\n\n"
-        "2. CAMERA INDEX & RESOLUTION:\n"
-        "   • In track/hybrid_config.py: Match `CAMERA_INDEX` (e.g. 0, 1, or 2) found with camera/camera_detect.py.\n\n"
-        "3. FOUR RIGHT-HALF ARUCO MARKERS (TAGS 0, 1, 2, 3):\n"
-        "   • In track/recalibrate_right.py: Align the camera to the 4 Right-Half corner markers (Tag 0: top seam, Tag 1: top right, Tag 2: bottom right, Tag 3: bottom seam) and press S to save H_right_live.npy.\n\n"
-        "4. CAMERA & CAR ROOF HEIGHTS (FOR PARALLAX CORRECTION):\n"
-        "   • In track/hybrid_tracking.py: Measure exact lens height above the floor (`CAMERA_HEIGHT_M = 3.65`) and physical car roof height above the floor (`ROOF_HEIGHT_M = 0.10`).\n\n"
-        "5. CAR HSV COLOR CALIBRATION:\n"
-        "   • In track/hybrid_config.py: Run camera/pick_hsv_color.py under live ambient race lighting to update `CAR_CONFIGS` for Red, Blue, and Green."
+        "EVENT-DAY SETUP CONFIGURATION CHECKLIST",
+        "Configure these key parameters when setting up at a new physical venue:\n\n"
+        "1. CAMERA MOUNT HEIGHT & FOCUS:\n"
+        "   • Mount overhead 11 to 14 ft high so all 4 outer corner markers are clearly visible inside the 1080p frame.\n\n"
+        "2. CAMERA INDEX:\n"
+        "   • Verify index with `python camera/camera_test.py`. Set CAMERA_INDEX in track/hybrid_config.py.\n\n"
+        "3. FOUR ARUCO MARKERS (TAGS 0, 1, 2, 3):\n"
+        "   • Place flat on the 4 outer track corners (TL: 0, TR: 1, BR: 2, BL: 3). Run `python track/recalibrate_track.py` and press 'S'.\n\n"
+        "4. CAR HSV ROOF TUNING:\n"
+        "   • Under venue lighting (gym lights, outdoor sun, LEDs), run `python camera/pick_hsv_color.py` to tune Red, Blue, and Orange.\n\n"
+        "5. START / FINISH LINE:\n"
+        "   • Mark with white tape on a straight section. Centerline waypoint #0 MUST start here!"
     )
 
-    # Summary Customization Table
-    doc.add_paragraph("Summary Table of Parameters to Replace / Configure:", style='List Bullet')
+    # Summary Parameter Table
     table = doc.add_table(rows=6, cols=4)
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
-    headers = ["Parameter / Setting", "File Location", "Placeholder / Default", "What You Configure"]
+    headers = ["Parameter / Asset", "File Location", "Default Value", "Purpose"]
     for i, h in enumerate(headers):
         cell = table.cell(0, i)
         shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="1B365D"/>')
@@ -248,11 +292,11 @@ def create_document():
         r.font.color.rgb = RGBColor(255, 255, 255)
 
     data = [
-        ("Website API Endpoint", "track/hybrid_config.py / CLI", "http://localhost:3000/api/telemetry", "Target HTTP POST URL of website telemetry endpoint"),
-        ("Camera Index", "track/hybrid_config.py / CLI", "CAMERA_INDEX = 0", "Webcam index from camera/camera_detect.py"),
-        ("Center Seam Boundary", "track/hybrid_config.py", "SEAM_X_PX = 900", "Pixel boundary dividing Tunnel (X<900) and Camera (X>=900)"),
-        ("Right-Half Homography", "track/recalibrate_right.py", "H_right_live.npy", "4 Right-Half tags [0, 1, 2, 3] auto-saved on pressing S"),
-        ("Camera & Car Heights", "track/hybrid_tracking.py", "CAM_H=3.65m, ROOF_H=0.10m", "Tape-measured lens-to-floor and roof-to-floor heights")
+        ("Homography Matrix", "track/perspective_matrix.npy", "1800x1000 Canvas", "Perspective correction from 4 corner markers (Tag 0, 1, 2, 3)"),
+        ("Track Reference", "track/track_reference.png", "1800x1000 BGR Image", "Live background reference captured during calibration"),
+        ("Drivable Road Mask", "track/track_mask.png", "Binary (0 or 255)", "Boundary corridor rejecting spectator shoes & non-track objects"),
+        ("Dense Centerline", "track/dense_centerline.npy", "6000+ points @ 1px", "Snaps raw car coordinates, computes heading and progress (%)"),
+        ("HSV Color Profiles", "track/hybrid_config.py", "CAR_CONFIGS dict", "Hue, Saturation, Value bounds for Red, Blue, Orange roofs")
     ]
     for row_idx, row_data in enumerate(data, start=1):
         for col_idx, text in enumerate(row_data):
@@ -268,538 +312,299 @@ def create_document():
 
     doc.add_paragraph().paragraph_format.space_after = Pt(8)
 
-    # SECTION 1
-    add_heading_1("1. Install Python Packages and Detect Camera")
-    doc.add_paragraph("Create a .venv first if needed: py -m venv .venv. All commands run from the project root.")
-    add_command(r".\.venv\Scripts\python.exe -m pip install --upgrade numpy opencv-contrib-python requests")
-    
-    add_file_title("camera/camera_detect.py")
-    doc.add_paragraph("Scans video capture indices (0 to 4) to verify connected USB webcams and active frame resolutions.")
-    add_command(r".\.venv\Scripts\python.exe camera\camera_detect.py")
-    add_code_block("save as camera/camera_detect.py", """import cv2
+    # -------------------------------------------------------------------------
+    # SECTION 1: Event-Day Step-by-Step Execution Sequence
+    # -------------------------------------------------------------------------
+    add_heading_1("1. Step-by-Step Event-Day Execution Sequence (Brand New Venue)")
+    doc.add_paragraph(
+        "Follow this exact numerical sequence on event day when setting up at a new physical venue with zero pre-existing data. "
+        "Total execution time is approximately 8 to 10 minutes."
+    )
 
-found = []
-for index in range(5):
-    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-    if cap.isOpened():
-        ret, frame = cap.read()
-        if ret and frame is not None:
-            height, width = frame.shape[:2]
-            print(f"Camera index {index}: {width}x{height}")
-            found.append(index)
-    cap.release()
+    add_heading_2("STEP 0: Physical Hardware & Marker Placement")
+    doc.add_paragraph(
+        "1. Mount USB Camera Overhead:\n"
+        "   • Secure the camera 11 to 14 feet directly above the center of the track.\n"
+        "   • Point the lens straight down so all 4 outer track corners are in frame.\n\n"
+        "2. Position 4 ArUco Markers (DICT_4X4_50):\n"
+        "   • Fix the 4 physical markers flat to the track floor at the 4 outer corners:\n"
+        "     - Tag 0: Outer Top-Left Corner (X = 0 ft, Y = 0 ft)\n"
+        "     - Tag 1: Outer Top-Right Corner (X = 18 ft, Y = 0 ft)\n"
+        "     - Tag 2: Outer Bottom-Right Corner (X = 18 ft, Y = 10 ft)\n"
+        "     - Tag 3: Outer Bottom-Left Corner (X = 0 ft, Y = 10 ft)\n\n"
+        "3. Place Start / Finish Line:\n"
+        "   • Mark the physical Start / Finish line with white/checkered tape on a straightaway."
+    )
 
-print("Available camera indices:", found)
-""")
+    add_heading_2("STEP 1: Verify Camera Connection & Index")
+    doc.add_paragraph("Confirm that your computer detects the camera and note which index is assigned:")
+    add_command("python camera/camera_test.py")
+    doc.add_paragraph(
+        "• If the 1080p feed displays your track clearly, you are using CAMERA_INDEX = 0 (or 1).\n"
+        "• If an integrated laptop webcam opens instead, press 'Q', open track/hybrid_config.py, and change CAMERA_INDEX = 1."
+    )
 
-    # SECTION 2
-    add_heading_1("2. Camera Test")
-    add_file_title("camera/camera_test.py")
-    doc.add_paragraph("Tests 1920×1080@30fps MJPG stream from the selected camera index and displays a live diagnostic feed.")
-    add_command(r".\.venv\Scripts\python.exe camera\camera_test.py")
-    add_code_block("save as camera/camera_test.py", """import cv2
+    add_heading_2("STEP 2: 4-ArUco Homography Calibration & Track Reference Capture")
+    doc.add_paragraph(
+        "Align camera perspective and generate the live physical track reference image:"
+    )
+    add_command("python track/recalibrate_track.py")
+    doc.add_paragraph(
+        "1. Two windows will open:\n"
+        "   • 'Live Camera Feed (Align 4 Tags)': Shows the raw camera feed with detected ArUco corners.\n"
+        "   • 'Track Warp Preview (900x500)': Displays the perspective-corrected, undistorted track canvas.\n"
+        "2. When all 4 tags [0, 1, 2, 3] are detected, the status banner turns GREEN:\n"
+        "   >>> ALL 4 TAGS DETECTED: [0, 1, 2, 3] -> READY TO SAVE [PRESS S] <<<\n"
+        "3. Press 'S' on your keyboard to save. The script generates:\n"
+        "   - perspective_matrix.npy (homography transform matrix)\n"
+        "   - track_reference.png (high-resolution live reference of your track)\n"
+        "4. Press 'Q' to exit."
+    )
 
-# >>> TODO: REPLACE THIS <<< If camera_detect.py found your camera at index 1 or 2, update CAMERA_INDEX here
-CAMERA_INDEX = 0
+    add_heading_2("STEP 3: Paint Drivable Road Mask (track_mask.png)")
+    doc.add_paragraph(
+        "Eliminates false detections from spectator shoes, reflections, cables, and background objects:"
+    )
+    add_command("python track/create_mask.py")
+    doc.add_paragraph(
+        "1. An auto-scaled window opens displaying your live track_reference.png.\n"
+        "2. Paint the drivable corridor:\n"
+        "   • Hold Left Click & Drag: Paints the road surface in bright green (White 255).\n"
+        "   • Hold Right Click & Drag: Erases any accidental paint outside track borders (Black 0).\n"
+        "   • '+' / '-' Keys: Increase or decrease brush radius.\n"
+        "   • 'R' Key: Reset canvas if you want to start fresh.\n"
+        "3. Paint smoothly around the full circuit loop.\n"
+        "4. Press 'S' to save track/track_mask.png, then press 'Q' to quit."
+    )
 
-def open_camera(index):
-    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        raise RuntimeError("Camera could not open")
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
-    cap.set(cv2.CAP_PROP_FPS, 30)
-    cap.set(cv2.CAP_PROP_AUTO_WB, 0)
-    cap.set(cv2.CAP_PROP_WB_TEMPERATURE, 5500)
-    cap.set(cv2.CAP_PROP_BRIGHTNESS, 100)
-    return cap
+    add_heading_2("STEP 4: Trace Centerline & Generate Lap Geometry")
+    doc.add_paragraph(
+        "Trace waypoints along the center of the road to define progress (0.0% to 100.0%) and lap counting:"
+    )
+    add_command("python track/draw_centerline.py")
+    doc.add_paragraph(
+        "1. An interactive window opens showing track_reference.png with your green road mask overlay.\n"
+        "2. CRITICAL RULE: Click your very FIRST waypoint directly on the physical START / FINISH line!\n"
+        "   (Point #0 is assigned 0.0% progress; crossing back increments the lap counter).\n"
+        "3. Click sequential waypoints ~30 to 50 px apart along the center of the road following the driving direction.\n"
+        "4. Keys: Left-Click = Add point, 'U' = Undo last point, 'R' = Reset.\n"
+        "5. Complete the loop back to the start line and press 'S' to save.\n"
+        "6. The system automatically executes calculate_progress.py and generates:\n"
+        "   - dense_centerline.npy (6000+ equidistant points at 1px resolution)\n"
+        "   - cumulative_distance.npy (arc length in pixels)\n"
+        "   - lap_length.npy (exact circuit lap distance)\n"
+        "   - track_geometry.json (vectorized road and centerline SVG paths for dashboard)"
+    )
 
-cap = open_camera(CAMERA_INDEX)
-print("Testing 1920x1080@30fps MJPG stream. Press Q to exit.")
+    add_heading_2("STEP 5: Fast HSV Roof Color Calibration")
+    doc.add_paragraph(
+        "Venue lighting shifts color hues. Calibrate your 3 car roofs in 1 minute:"
+    )
+    add_command("python camera/pick_hsv_color.py")
+    doc.add_paragraph(
+        "1. Place Car 1 (Red) on the track under the overhead camera.\n"
+        "2. Click directly on the center of the red car roof in the window.\n"
+        "3. Copy the suggested lower/upper HSV bounds from the terminal into CAR_CONFIGS in track/hybrid_config.py.\n"
+        "4. Repeat for Car 2 (Blue) and Car 3 (Orange), then press 'Q' to exit."
+    )
 
-while True:
-    ok, frame = cap.read()
-    if not ok: break
-    cv2.imshow("Camera Test 960x540", cv2.resize(frame, (960, 540)))
-    if cv2.waitKey(1) & 0xFF == ord('q'): break
+    add_heading_2("STEP 6: Pre-Race Sanity Check")
+    doc.add_paragraph(
+        "Verify complete geometry, mask filtering, and lap progress before turning on car motors:"
+    )
+    add_command("python track/test_progress.py")
+    doc.add_paragraph(
+        "1. Click anywhere on the track window:\n"
+        "   • Clicking inside the road corridor prints: ON TRACK, Progress: XX.XX%\n"
+        "   • Clicking outside the road corridor prints: OFF TRACK (proving mask boundary filtering works!)\n"
+        "2. Verify clicking near the Start/Finish line shows Progress ~0.0%, and halfway shows ~50.0%.\n"
+        "3. Press 'Q' to exit."
+    )
 
-cap.release()
-cv2.destroyAllWindows()
-""")
+    add_heading_2("STEP 7: Launch Web Server & WebSocket Bridge")
+    doc.add_paragraph("Open Terminal 1:")
+    add_command("python run_web.py")
+    doc.add_paragraph(
+        "• Serves the HTML5/SVG racing dashboard at: http://localhost:3000\n"
+        "• Starts the zero-lag WebSocket broadcaster at: ws://127.0.0.1:8080"
+    )
 
-    # SECTION 3
-    add_heading_1("3. Configure Four Right-Half Markers and Full-Track Coordinates (Tags 0, 1, 2, 3)")
+    add_heading_2("STEP 8: Launch Live Full-Track OpenCV Tracking & ESP Broadcast")
+    doc.add_paragraph("Open Terminal 2:")
+    add_command("python track/hybrid_tracking.py")
+    doc.add_paragraph(
+        "1. Two diagnostic windows open:\n"
+        "   • 'Live Camera Feed (Diagnostics 960x540)': Shows detected cars with bounding boxes and color labels.\n"
+        "   • 'SmashKart Track Radar (900x500)': Displays full track radar with cars snapped to centerline.\n"
+        "2. Leaderboard & Power-Ups:\n"
+        "   • Auto-ranks 1st, 2nd, and 3rd place based on (lap * 100 + progress).\n"
+        "   • Sends 9-byte packet to Desk ESP32 via USB Serial at 30 Hz for instant ESP-NOW controller feedback.\n"
+        "   • Press 'P' on the OpenCV window at any time to re-roll random power-ups.\n"
+        "3. Press 'Q' to stop tracking."
+    )
+
+    # -------------------------------------------------------------------------
+    # SECTION 2: Re-Testing & Quick Iteration Sequences
+    # -------------------------------------------------------------------------
+    add_heading_1("2. Subsequent Test Days & Quick Re-Testing Sequences")
+    doc.add_paragraph(
+        "Once the track has been calibrated the first time, you DO NOT need to repeat every step for subsequent tests or practice runs."
+    )
+
+    add_heading_2("Scenario A: Regular Practice / Re-Testing (Same Track Layout)")
+    doc.add_paragraph(
+        "If the track tape has not moved and you simply reconnected your laptop and camera:\n"
+        "1. Run Homography check (10 seconds):\n"
+        "   python track/recalibrate_track.py  (press 'S' to confirm alignment, then 'Q')\n"
+        "2. Terminal 1: python run_web.py\n"
+        "3. Terminal 2: python track/hybrid_tracking.py\n"
+        "• You do NOT need to repaint mask or re-trace centerline!"
+    )
+
+    add_heading_2("Scenario B: Lighting Change (Sunlight, Cloud Cover, Gym Lights)")
+    doc.add_paragraph(
+        "If car detection drops out due to changing lighting:\n"
+        "1. python camera/pick_hsv_color.py\n"
+        "2. Click each car roof to sample the new Hue/Saturation/Value.\n"
+        "3. Update CAR_CONFIGS in track/hybrid_config.py and re-launch hybrid_tracking.py.\n"
+        "• Takes less than 30 seconds."
+    )
+
+    add_heading_2("Scenario C: Camera Bumped or Tripod Shifted (Emergency 10-Second Fix)")
+    doc.add_paragraph(
+        "If someone accidentally bumps the camera pole during an event:\n"
+        "1. python track/recalibrate_track.py\n"
+        "2. Ensure all 4 tags are in frame until banner turns GREEN.\n"
+        "3. Press 'S' to re-lock the homography and save new perspective_matrix.npy.\n"
+        "4. Press 'Q' and resume tracking. Everything instantly realigns without redoing mask or centerline!"
+    )
+
+    add_heading_2("Scenario D: Offline Diagnostics (Testing Without Cars)")
+    doc.add_paragraph(
+        "1. Test progress calculation & boundary rejection:\n"
+        "   python track/test_progress.py\n"
+        "2. Test Desk ESP32 USB Serial transmission:\n"
+        "   python track/test_esp_serial.py"
+    )
+
+    # -------------------------------------------------------------------------
+    # SECTION 3: Complete Python Code Listings
+    # -------------------------------------------------------------------------
+    add_heading_1("3. Core OpenCV Code Listings")
+
+    # hybrid_config.py
     add_file_title("track/hybrid_config.py")
-    doc.add_paragraph(
-        "Defines global raster geometry (W=1800, H=1000 px, 100 px/ft), physical Right-Half tag coordinates (Origin at full-track Top-Left / outer corner of Tunnel), HSV color profiles, Tunnel portal boundary coordinates, and the homography generator make_H().\n\n"
-        "NOTE: Only 4 markers are needed on the track floor (Tags 0, 1, 2, 3 on the Right Half). The Left Half is an enclosed tunnel on the website SVG and requires NO camera and NO physical markers."
-    )
-    hybrid_config_code = (Path(__file__).resolve().parent / "track" / "hybrid_config.py").read_text(encoding="utf-8")
-    add_code_block("save as track/hybrid_config.py", hybrid_config_code)
+    doc.add_paragraph("Global configuration, camera settings, 4-corner homography definition, and asset loaders:")
+    add_code_block("track/hybrid_config.py", load_code("track/hybrid_config.py"))
 
-    # SECTION 4
-    add_heading_1("4. Align Camera to Right Half and Calibrate (Tags 0, 1, 2, 3)")
-    add_file_title("track/recalibrate_right.py")
-    doc.add_paragraph(
-        "NO TWO-HALF CAPTURE NEEDED:\n"
-        "Because the Left Half is modeled as an enclosed tunnel on the website SVG and is NOT filmed by any camera, you DO NOT need to move the camera or capture the Left Half. The camera is mounted in a single permanent overhead position observing ONLY the Right Half.\n\n"
-        "Align the camera to view the four corner tags of the Right Half:\n"
-        "• Tag 0: Center Seam Top (X = 900 px / 2.74 m, Y = 0 m)\n"
-        "• Tag 1: Top-Right Corner (X = 1800 px / 5.49 m, Y = 0 m)\n"
-        "• Tag 2: Bottom-Right Corner (X = 1800 px / 5.49 m, Y = 3.05 m)\n"
-        "• Tag 3: Center Seam Bottom (X = 900 px / 2.74 m, Y = 3.05 m)\n\n"
-        "When all four markers are detected in green, press 'S' to save H_right_live.npy. Press 'Q' to exit."
-    )
-    add_command(r".\.venv\Scripts\python.exe track\recalibrate_right.py")
-    recalibrate_code = (Path(__file__).resolve().parent / "track" / "recalibrate_right.py").read_text(encoding="utf-8")
-    add_code_block("save as track/recalibrate_right.py", recalibrate_code)
+    # recalibrate_track.py
+    add_file_title("track/recalibrate_track.py")
+    doc.add_paragraph("Interactive 4-corner ArUco homography alignment tool:")
+    add_code_block("track/recalibrate_track.py", load_code("track/recalibrate_track.py"))
 
-    # Pre-built Assets Notice
-    doc.add_paragraph(
-        "Pre-Built Assets Notice:\n"
-        "The track reference image (track_reference.png), drivable road mask (track_mask.png), and dense centerline path (dense_centerline.npy, cumulative_distance.npy, lap_length.npy) are already pre-generated and included in the repository. You do NOT need to paint masks or re-stitch track halves."
-    )
+    # create_mask.py
+    add_file_title("track/create_mask.py")
+    doc.add_paragraph("Interactive drivable road corridor painting tool:")
+    add_code_block("track/create_mask.py", load_code("track/create_mask.py"))
 
-    # SECTION 5
-    add_heading_1("5. Calibrate HSV Colours in Sun and Shadow")
-    add_file_title("camera/pick_hsv_color.py")
-    doc.add_paragraph("Click on car roofs under live racing light and shadows to sample Hue/Saturation/Value and obtain suggested HSV bounds. Update CAR_CONFIGS in hybrid_config.py accordingly.")
-    add_command(r".\.venv\Scripts\python.exe camera\pick_hsv_color.py")
-    add_code_block("save as camera/pick_hsv_color.py", """import cv2, numpy as np
+    # draw_centerline.py
+    add_file_title("track/draw_centerline.py")
+    doc.add_paragraph("Interactive centerline tracing and progress waypoint generator:")
+    add_code_block("track/draw_centerline.py", load_code("track/draw_centerline.py"))
 
-# >>> TODO: REPLACE THIS <<< Match your working camera index
-CAMERA_INDEX = 0
+    # calculate_progress.py
+    add_file_title("track/calculate_progress.py")
+    doc.add_paragraph("Spline interpolation, cumulative arc-length calculator, and SVG geometry generator:")
+    add_code_block("track/calculate_progress.py", load_code("track/calculate_progress.py"))
 
-def open_camera(index):
-    cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
-    if not cap.isOpened(): raise RuntimeError("Camera could not open")
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920); cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
-    cap.set(cv2.CAP_PROP_FPS, 30)
-    cap.set(cv2.CAP_PROP_AUTO_WB, 0); cap.set(cv2.CAP_PROP_WB_TEMPERATURE, 5500)
-    cap.set(cv2.CAP_PROP_BRIGHTNESS, 100)
-    return cap
+    # test_progress.py
+    add_file_title("track/test_progress.py")
+    doc.add_paragraph("Interactive click-to-verify sanity checker for centerline and mask:")
+    add_code_block("track/test_progress.py", load_code("track/test_progress.py"))
 
-cap = open_camera(CAMERA_INDEX); last = None
-print("Click the centre of a matte car roof; Q exits")
-
-def click(event, x, y, flags, param):
-    global last
-    if event == cv2.EVENT_LBUTTONDOWN and last is not None:
-        hsv = cv2.cvtColor(last, cv2.COLOR_BGR2HSV)
-        sx = min(last.shape[1] - 1, int(x * last.shape[1] / 960))
-        sy = min(last.shape[0] - 1, int(y * last.shape[0] / 540))
-        h, s, v = [int(z) for z in hsv[sy, sx]]
-        if h <= 10 or h >= 168:
-            ranges = [(0, max(10, h + 5)), (max(168, h - 5), 179)]
-        else:
-            ranges = [(max(0, h - 8), min(179, h + 8))]
-        lo_s, hi_s = max(0, s - 50), min(255, s + 50)
-        lo_v, hi_v = max(0, v - 60), min(255, v + 40)
-        print(f"Clicked HSV: [{h}, {s}, {v}]")
-        for lo_h, hi_h in ranges:
-            print("lower = np.array([%d, %d, %d])" % (lo_h, lo_s, lo_v))
-            print("upper = np.array([%d, %d, %d])" % (hi_h, hi_s, hi_v))
-
-cv2.namedWindow("HSV picker 960x540")
-cv2.setMouseCallback("HSV picker 960x540", click)
-
-while True:
-    ok, frame = cap.read()
-    if not ok: break
-    last = frame.copy()
-    cv2.imshow("HSV picker 960x540", cv2.resize(frame, (960, 540)))
-    if cv2.waitKey(1) & 0xFF == ord('q'): break
-
-cap.release()
-cv2.destroyAllWindows()
-""")
-
-    # SECTION 6
-    add_heading_1("6. Tier 1: OpenCV Vision Node & Website API Telemetry Streamer")
+    # hybrid_tracking.py
     add_file_title("track/hybrid_tracking.py")
-    doc.add_paragraph(
-        "Runs on PC. Tracks car colors in the Right half (Live Zone), applies roof parallax correction, converts camera pixels into real physical coordinates in metres (x_m, y_m), canvas pixels (x_px, y_px), and normalized SVG coordinates (x_norm, y_norm). Computes speed, heading (theta), angular velocity (omega), track progress (%), and completed laps. Runs an integrated tunnel state machine (VISIBLE, ENTERING_TUNNEL, IN_TUNNEL, EXITING_TUNNEL) and streams non-blocking HTTP POST telemetry directly to the website API endpoint at 30 Hz."
-    )
-    add_command(r".\.venv\Scripts\python.exe track\hybrid_tracking.py --endpoint http://localhost:3000/api/telemetry")
-    hybrid_tracking_code = (Path(__file__).resolve().parent / "track" / "hybrid_tracking.py").read_text(encoding="utf-8")
-    add_code_block("save as track/hybrid_tracking.py", hybrid_tracking_code)
+    doc.add_paragraph("Main OpenCV live tracking engine, WebSocket telemetry streamer, and ESP-NOW serial broadcaster:")
+    add_code_block("track/hybrid_tracking.py", load_code("track/hybrid_tracking.py"))
 
-    # SECTION 7
-    add_heading_1("7. Tier 2: ESP32 Kalman Filter (Optional / Legacy Backup)")
-    doc.add_paragraph(
-        "NOTE: In the updated backup architecture, on-board ESP32 sensor fusion is OPTIONAL because the Left Half is modeled as an enclosed tunnel on the website SVG and the OpenCV camera node streams coordinates, velocities, and tunnel states directly to the API endpoint.\n\n"
-        "If you still wish to run on-car ESP32 dead-reckoning, this firmware fuses 100 Hz IMU (BNO086) + Wheel Encoder (AMT103) with 30 Hz camera packets when the `--udp` flag is passed to hybrid_tracking.py. It automatically dead-reckons through the tunnel and streams fused coordinates to the website."
-    )
-    add_file_title("esp32/firmware/main.cpp (Arduino / ESP-IDF)")
-    add_code_block("save as esp32/firmware/main.cpp", """#include <WiFi.h>
-#include <WiFiUdp.h>
-#include <HTTPClient.h>
-#include <ArduinoJson.h>
+    # camera_test.py
+    add_file_title("camera/camera_test.py")
+    doc.add_paragraph("1080p MJPG camera diagnostic preview tool:")
+    add_code_block("camera/camera_test.py", load_code("camera/camera_test.py"))
 
-// >>> TODO: REPLACE THIS <<< Enter your 2.4 GHz local race-track Wi-Fi router credentials
-const char* ssid = "YOUR_WIFI_SSID";
-const char* password = "YOUR_WIFI_PASSWORD";
+    # pick_hsv_color.py
+    add_file_title("camera/pick_hsv_color.py")
+    doc.add_paragraph("Interactive HSV color picker for tuning car roof detection:")
+    add_code_block("camera/pick_hsv_color.py", load_code("camera/pick_hsv_color.py"))
 
-// >>> TODO: REPLACE THIS <<< Enter the IP address and port of your PC hosting the Next.js website (e.g. 192.168.1.50)
-const char* nextjs_endpoint = "http://192.168.1.50:3000/api/telemetry";
+    # -------------------------------------------------------------------------
+    # SECTION 4: Quick Command Cheatsheet Table
+    # -------------------------------------------------------------------------
+    add_heading_1("4. Quick-Command Cheatsheet")
+    table_cs = doc.add_table(rows=9, cols=4)
+    table_cs.alignment = WD_TABLE_ALIGNMENT.CENTER
+    cs_headers = ["Stage", "Command", "Purpose", "Key Controls"]
+    for i, h in enumerate(cs_headers):
+        cell = table_cs.cell(0, i)
+        shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="1B365D"/>')
+        cell._tc.get_or_add_tcPr().append(shd)
+        p = cell.paragraphs[0]
+        p.paragraph_format.space_before = Pt(3)
+        p.paragraph_format.space_after = Pt(3)
+        r = p.add_run(h)
+        r.font.bold = True
+        r.font.size = Pt(8.5)
+        r.font.color.rgb = RGBColor(255, 255, 255)
 
-// >>> TODO: REPLACE THIS <<< Change car name for each firmware flash ("Car 1 Red", "Car 2 Blue", "Car 3 Green")
-const char* CAR_NAME = "Car 1 Red";
+    cs_data = [
+        ("1. Camera Check", "python camera/camera_test.py", "Verify webcam connection and 1080p focus", "Q: quit"),
+        ("2. 4-ArUco Homography", "python track/recalibrate_track.py", "Align 4 corner tags & capture reference", "S: save, Q: quit"),
+        ("3. Paint Road Mask", "python track/create_mask.py", "Paint drivable road boundary corridor", "L-drag: paint, R-drag: erase, S: save"),
+        ("4. Trace Centerline", "python track/draw_centerline.py", "Click road center (start at Finish line!)", "L-click: point, U: undo, S: save"),
+        ("5. Roof Color Tune", "python camera/pick_hsv_color.py", "Click car roofs to get venue HSV values", "L-click: sample, Q: quit"),
+        ("6. Sanity Check", "python track/test_progress.py", "Verify mask filtering & progress %", "L-click: test point, Q: quit"),
+        ("7. Web Server", "python run_web.py", "Starts dashboard (:3000) & WS (:8080)", "Ctrl+C: stop"),
+        ("8. OpenCV Tracking", "python track/hybrid_tracking.py", "60 FPS full tracking & ESP broadcast", "P: re-roll power-up, Q: quit")
+    ]
+    for row_idx, row_data in enumerate(cs_data, start=1):
+        for col_idx, text in enumerate(row_data):
+            cell = table_cs.cell(row_idx, col_idx)
+            shd_col = "F8F9FA" if row_idx % 2 == 1 else "FFFFFF"
+            shd = parse_xml(f'<w:shd {nsdecls("w")} w:fill="{shd_col}"/>')
+            cell._tc.get_or_add_tcPr().append(shd)
+            p = cell.paragraphs[0]
+            p.paragraph_format.space_before = Pt(3)
+            p.paragraph_format.space_after = Pt(3)
+            r = p.add_run(text)
+            r.font.size = Pt(8)
 
-WiFiUDP udp;
-const int UDP_PORT = 4210;
+    doc.add_paragraph().paragraph_format.space_after = Pt(12)
 
-// Vehicle State Vector: [x (m), y (m), vx (m/s), vy (m/s), omega (rad/s), theta (rad)]
-float x_est = 0.0, y_est = 0.0, vx_est = 0.0, vy_est = 0.0, omega_est = 0.0, theta_est = 0.0;
-float P[5][5] = {0}; // Covariance matrix
-const float Q_pos = 0.04, Q_vel = 0.08, Q_omega = 0.02; // Process noise
-const float R_pos = 0.01, R_vel = 0.05, R_omega = 0.03; // Measurement noise from OpenCV
+    # Save to files
+    out_files = [
+        _DIR / "SmashKarts_Complete_Hybrid_Manual_Updated.docx",
+        _DIR / "SmashKarts_Full_Track_Calibration_Manual.docx"
+    ]
 
-unsigned long last_predict_time = 0;
-unsigned long last_send_time = 0;
+    for out_path in out_files:
+        try:
+            doc.save(str(out_path))
+            print(f">>> Document successfully saved to: {out_path.name} <<<")
+        except PermissionError:
+            fallback = out_path.parent / f"{out_path.stem}_Latest.docx"
+            doc.save(str(fallback))
+            print(f"NOTICE: {out_path.name} was open in Word. Saved to: {fallback.name}")
+        except Exception as e:
+            print(f"Notice: Could not save to {out_path}: {e}")
 
-void setup() {
-  Serial.begin(115200);
-  WiFi.begin(ssid, password);
-  while (WiFi.status() != WL_CONNECTED) delay(100);
-  udp.begin(UDP_PORT);
-  
-  // Initialize diagonal covariance
-  for(int i=0; i<5; i++) P[i][i] = 1.0;
-  last_predict_time = millis();
-}
-
-// 100 Hz Prediction step using Wheel Encoders + IMU Gyro
-void predict(float dt, float delta_dist, float gyro_yaw_rate) {
-  omega_est = gyro_yaw_rate;
-  theta_est += omega_est * dt;
-  float speed = delta_dist / dt;
-  vx_est = speed * cos(theta_est);
-  vy_est = speed * sin(theta_est);
-  x_est += vx_est * dt;
-  y_est += vy_est * dt;
-  
-  P[0][0] += Q_pos;
-  P[1][1] += Q_pos;
-  P[2][2] += Q_vel;
-  P[3][3] += Q_vel;
-  P[4][4] += Q_omega;
-}
-
-// 5-Value Update step when OpenCV Camera packet is received in Live Zone
-void update_camera_5values(float x_cam, float y_cam, float vx_cam, float vy_cam, float omega_cam) {
-  // Kalman gains
-  float K_x = P[0][0] / (P[0][0] + R_pos);
-  float K_y = P[1][1] / (P[1][1] + R_pos);
-  float K_vx = P[2][2] / (P[2][2] + R_vel);
-  float K_vy = P[3][3] / (P[3][3] + R_vel);
-  float K_w = P[4][4] / (P[4][4] + R_omega);
-
-  // Innovation update
-  x_est += K_x * (x_cam - x_est);
-  y_est += K_y * (y_cam - y_est);
-  vx_est += K_vx * (vx_cam - vx_est);
-  vy_est += K_vy * (vy_cam - vy_est);
-  omega_est += K_w * (omega_cam - omega_est);
-
-  // Covariance update
-  P[0][0] *= (1.0 - K_x);
-  P[1][1] *= (1.0 - K_y);
-  P[2][2] *= (1.0 - K_vx);
-  P[3][3] *= (1.0 - K_vy);
-  P[4][4] *= (1.0 - K_w);
-}
-
-void loop() {
-  unsigned long now = millis();
-  float dt = (now - last_predict_time) / 1000.0;
-  if (dt >= 0.01) { // 100 Hz
-    float d_dist = 0.05;  // >>> Read AMT103 encoder tick distance in metres <<<
-    float yaw_rate = 0.0; // >>> Read BNO086 gyro yaw rate in rad/s <<<
-    predict(dt, d_dist, yaw_rate);
-    last_predict_time = now;
-  }
-
-  // Check for incoming OpenCV Camera UDP packet (5 values: x, y, vx, vy, omega)
-  int packetSize = udp.parsePacket();
-  if (packetSize) {
-    char packetBuffer[255];
-    int len = udp.read(packetBuffer, 254);
-    packetBuffer[len] = 0;
-    StaticJsonDocument<300> doc;
-    deserializeJson(doc, packetBuffer);
-    
-    float x_cam = doc["x"];
-    float y_cam = doc["y"];
-    float vx_cam = doc["vx"];
-    float vy_cam = doc["vy"];
-    float omega_cam = doc["omega"];
-    
-    update_camera_5values(x_cam, y_cam, vx_cam, vy_cam, omega_cam);
-  }
-
-  // Stream Single Fused Physical Coordinate to Next.js Website at 30 Hz
-  if (now - last_send_time >= 33) {
-    last_send_time = now;
-    if (WiFi.status() == WL_CONNECTED) {
-      HTTPClient http;
-      http.begin(nextjs_endpoint);
-      http.addHeader("Content-Type", "application/json");
-      String payload = "{\"car\":\"" + String(CAR_NAME) +
-                       "\",\"x_m\":" + String(x_est, 4) +
-                       ",\"y_m\":" + String(y_est, 4) +
-                       ",\"theta\":" + String(theta_est, 3) +
-                       ",\"vx\":" + String(vx_est, 3) +
-                       ",\"vy\":" + String(vy_est, 3) +
-                       ",\"omega\":" + String(omega_est, 3) +
-                       ",\"timestamp\":" + String(now) + "}";
-      http.POST(payload);
-      http.end();
-    }
-  }
-}
-""")
-
-    # SECTION 8
-    add_heading_1("8. Tier 3: Website Telemetry API, Coordinate Systems & Standalone Test Server")
-    doc.add_paragraph(
-        "Website Architecture & Telemetry Contract:\n"
-        "• API Route (/api/telemetry): Receives real-time JSON telemetry directly from OpenCV hybrid_tracking.py at 30 Hz.\n"
-        "• Global Origin (0, 0): Located at the Top-Left corner of the full track canvas / floor boundary (outer corner of the Tunnel). +X points RIGHT, +Y points DOWN.\n"
-        "• Dual Coordinates Sent in Every Packet:\n"
-        "     1. Metric Coordinates: (x_m, y_m) in physical metres from the origin (0, 0).\n"
-        "     2. Canvas Pixels: (x_px, y_px) on the 1800 × 1000 px raster grid (100 px/ft = 328.084 px/m).\n"
-        "     3. Normalized Coordinates: (x_norm, y_norm) in [0.0, 1.0] for responsive SVG scaling.\n"
-        "• Tunnel State Indicators:\n"
-        "     - status: 'VISIBLE', 'ENTERING_TUNNEL', 'IN_TUNNEL', 'EXITING_TUNNEL'\n"
-        "     - in_tunnel: true / false (convenient boolean flag to show/hide car in tunnel)\n"
-        "     - tunnel_event: 'none', 'enter', 'inside', 'exit'\n"
-        "     - tunnel_id: 1 (short loop) or 2 (main tunnel loop)"
-    )
-
-    add_file_title("JSON Telemetry Payload Structure (sent to POST /api/telemetry)")
-    doc.add_paragraph(
-        "{\n"
-        '  "car": "Car 1 Red",\n'
-        '  "x_m": 3.4502,\n'
-        '  "y_m": 2.1199,\n'
-        '  "x_px": 1132.0,\n'
-        '  "y_px": 695.5,\n'
-        '  "x_norm": 0.6289,\n'
-        '  "y_norm": 0.6955,\n'
-        '  "theta": 1.253,\n'
-        '  "theta_deg": 71.8,\n'
-        '  "vx": 0.521,\n'
-        '  "vy": 0.184,\n'
-        '  "speed": 0.553,\n'
-        '  "omega": 0.042,\n'
-        '  "status": "VISIBLE",\n'
-        '  "in_tunnel": false,\n'
-        '  "tunnel_event": "none",\n'
-        '  "tunnel_id": null,\n'
-        '  "progress": 14.8,\n'
-        '  "lap": 1,\n'
-        '  "timestamp": 1714200000.123\n'
-        "}"
-    )
-
-    add_file_title("track/test_api_server.py (Standalone Zero-Dependency Mock Receiver)")
-    doc.add_paragraph(
-        "A lightweight Python HTTP server (using standard library http.server) matching the website API route. Developers can use this to immediately verify telemetry packets and tunnel state transitions without waiting for the full frontend build."
-    )
-    add_command(r".\.venv\Scripts\python.exe track\test_api_server.py --port 3000")
-    test_server_code = (Path(__file__).resolve().parent / "track" / "test_api_server.py").read_text(encoding="utf-8")
-    add_code_block("save as track/test_api_server.py", test_server_code)
-
-    add_file_title("nextjs-app/app/api/telemetry/route.ts (Next.js App Router)")
-    add_code_block("save as app/api/telemetry/route.ts", """import { NextResponse } from 'next/server';
-
-let carStateStore: Record<string, any> = {};
-
-export async function POST(request: Request) {
-  try {
-    const data = await request.json();
-    const { car, x_m, y_m, x_px, y_px, theta, status, in_tunnel, progress, lap, timestamp } = data;
-
-    carStateStore[car] = {
-      car,
-      x_m: Number(x_m),
-      y_m: Number(y_m),
-      x_px: Number(x_px),
-      y_px: Number(y_px),
-      theta: Number(theta || 0),
-      status: status || 'VISIBLE',
-      in_tunnel: Boolean(in_tunnel),
-      progress: Number(progress || 0),
-      lap: Number(lap || 0),
-      timestamp: timestamp || Date.now()
-    };
-
-    return NextResponse.json({ status: 'ok', car: carStateStore[car] });
-  } catch (err: any) {
-    return NextResponse.json({ status: 'error', message: err.message }, { status: 400 });
-  }
-}
-
-export async function GET() {
-  return NextResponse.json(carStateStore);
-}
-""")
-
-    add_file_title("nextjs-app/components/LiveTrackMap.tsx (Next.js Client Component)")
-    add_code_block("save as components/LiveTrackMap.tsx", """'use client';
-import { useEffect, useRef, useState } from 'react';
-
-interface CarTelemetry {
-  car: string;
-  x_m: number;
-  y_m: number;
-  x_px: number;
-  y_px: number;
-  theta: number;
-  status: string;
-  in_tunnel: boolean;
-  progress: number;
-  lap: number;
-}
-
-export default function LiveTrackMap() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [cars, setCars] = useState<Record<string, CarTelemetry>>({});
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const bg = new Image();
-    bg.src = '/track_reference.png';
-
-    const timer = setInterval(async () => {
-      try {
-        const res = await fetch('/api/telemetry', { cache: 'no-store' });
-        const data = await res.json();
-        setCars(data);
-
-        // Render Background Map
-        ctx.clearRect(0, 0, 1800, 1000);
-        ctx.drawImage(bg, 0, 0, 1800, 1000);
-
-        // Darken Left Half (Tunnel Zone)
-        ctx.fillStyle = 'rgba(20, 20, 30, 0.75)';
-        ctx.fillRect(0, 0, 900, 1000);
-
-        // Seam divider line
-        ctx.strokeStyle = '#00E5FF';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(900, 0);
-        ctx.lineTo(900, 1000);
-        ctx.stroke();
-
-        // Render Cars
-        Object.values(data).forEach((c: any) => {
-          if (c.in_tunnel) {
-            // Draw dimmed indicator inside tunnel
-            ctx.fillStyle = '#8888AA';
-            ctx.font = 'bold 12px sans-serif';
-            ctx.fillText(`${c.car} (IN TUNNEL)`, 720, c.y_px || 500);
-            return;
-          }
-
-          ctx.save();
-          ctx.translate(c.x_px, c.y_px);
-          ctx.rotate(c.theta || 0);
-
-          // Car Body
-          ctx.beginPath();
-          ctx.arc(0, 0, 14, 0, Math.PI * 2);
-          ctx.fillStyle = c.car.includes('Red') ? '#FF2222' : c.car.includes('Blue') ? '#0066FF' : '#00DD44';
-          ctx.fill();
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 3;
-          ctx.stroke();
-
-          // Heading direction pointer
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(20, 0);
-          ctx.strokeStyle = '#FFFF00';
-          ctx.lineWidth = 3;
-          ctx.stroke();
-
-          ctx.restore();
-
-          // Car Name & Status Label
-          ctx.font = 'bold 13px sans-serif';
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillText(`${c.car} [${c.status}]`, c.x_px + 18, c.y_px + 5);
-        });
-      } catch (err) {}
-    }, 33); // 30 FPS update
-
-    return () => clearInterval(timer);
-  }, []);
-
-  return (
-    <div className="flex flex-col items-center p-4 bg-slate-900 rounded-xl shadow-2xl">
-      <h2 className="text-xl font-bold text-white mb-2">Live Race Radar & Tunnel Monitor (18 × 10 ft)</h2>
-      <canvas ref={canvasRef} width={1800} height={1000} className="w-full max-w-5xl rounded-lg border border-slate-700 shadow-inner" />
-    </div>
-  );
-}
-""")
-
-    # SECTION 9
-    add_heading_1("9. Complete First-Time Command Sequence")
-    seq_commands = (
-        r".\.venv\Scripts\python.exe camera\camera_detect.py" + "\n" +
-        r".\.venv\Scripts\python.exe camera\camera_test.py" + "\n" +
-        r"# Mount camera permanently above Right Half (facing Tags 0, 1, 2, 3)" + "\n" +
-        r".\.venv\Scripts\python.exe track\recalibrate_right.py" + "\n" +
-        r"# Sample car roof HSV colors under live ambient race lighting" + "\n" +
-        r".\.venv\Scripts\python.exe camera\pick_hsv_color.py" + "\n" +
-        r"# Optional: Launch test telemetry API receiver (port 3000):" + "\n" +
-        r".\.venv\Scripts\python.exe track\test_api_server.py --port 3000" + "\n" +
-        r"# Run Right-Half Camera Tracker & Website Telemetry Streamer:" + "\n" +
-        r".\.venv\Scripts\python.exe track\hybrid_tracking.py --endpoint http://localhost:3000/api/telemetry"
-    )
-    add_command(seq_commands)
-
-    # SECTION 10
-    add_heading_1("10. Subsequent Test Days (Day-to-Day Workflow)")
-    doc.add_paragraph("A. Same physical track, camera remounted:")
-    add_command(
-        r".\.venv\Scripts\python.exe track\recalibrate_right.py" + "\n" +
-        r".\.venv\Scripts\python.exe camera\pick_hsv_color.py" + "\n" +
-        r".\.venv\Scripts\python.exe track\hybrid_tracking.py --endpoint http://localhost:3000/api/telemetry"
-    )
-    doc.add_paragraph("B. Same setup, lighting changed (sun vs shadow):")
-    add_command(
-        r".\.venv\Scripts\python.exe camera\pick_hsv_color.py" + "\n" +
-        r"# Update CAR_CONFIGS in track/hybrid_config.py if hue/saturation drifted"
-    )
-
-    local_out = Path(__file__).resolve().parent / "SmashKarts_Complete_Hybrid_Manual_Updated.docx"
-    try:
-        doc.save(str(local_out))
-        print(f"Document successfully created at: {local_out}")
-    except PermissionError:
-        fallback_out = Path(__file__).resolve().parent / "SmashKarts_Complete_Hybrid_Manual_Updated_Latest.docx"
-        doc.save(str(fallback_out))
-        print(f"NOTICE: {local_out.name} is currently open in Word. Saved updated manual to: {fallback_out.name}")
-
-    # Also attempt secondary save to Rishabh's path if available
-    risha_out = Path(r"c:\Users\risha\OneDrive\Desktop\sk\SmashKarts_Complete_Hybrid_Manual_Updated.docx")
-    try:
-        risha_out.parent.mkdir(parents=True, exist_ok=True)
-        doc.save(str(risha_out))
-        print(f"Also saved secondary copy at: {risha_out}")
-    except Exception:
-        pass
+    # Secondary save location if directory exists
+    risha_dir = Path(r"c:\Users\risha\OneDrive\Desktop\sk")
+    if risha_dir.exists():
+        try:
+            doc.save(str(risha_dir / "SmashKarts_Full_Track_Calibration_Manual.docx"))
+            print(f">>> Also saved secondary copy to: {risha_dir} <<<")
+        except Exception:
+            pass
 
 if __name__ == '__main__':
     create_document()

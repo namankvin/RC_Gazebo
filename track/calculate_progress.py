@@ -95,6 +95,7 @@ if geom_path.exists():
             geom_data["road_path"] = road_svg
         geom_data["centerline_path"] = centerline_svg
         geom_data["finish_line"] = {"x": float(points[0][0]), "y": float(points[0][1])}
+        geom_data["portals"] = []
         with open(geom_path, "w") as f:
             json.dump(geom_data, f, indent=2)
         print("Updated track/track_geometry.json with new road & centerline SVG paths and finish line!")

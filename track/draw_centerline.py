@@ -24,7 +24,7 @@ ref_path = P / "track_reference.png"
 if not ref_path.exists():
     raise FileNotFoundError(
         f"Missing {ref_path}.\n"
-        f"Run 'python track/recalibrate_right.py' first to capture the live track reference."
+        f"Run 'python track/recalibrate_track.py' first to capture the live track reference."
     )
 
 raw_image = cv2.imread(str(ref_path))
@@ -62,19 +62,16 @@ def main():
     cv2.setMouseCallback(window_name, mouse)
 
     print("=" * 70)
-    print("INTERACTIVE CENTERLINE TRACING TOOL")
+    print("INTERACTIVE CENTERLINE TRACING TOOL (Single Track)")
     print("=" * 70)
     print("Instructions:")
     print("  1. Click sequentially along the center of the green road corridor.")
-    print("  2. CRUCIAL: START AT THE FINISH LINE on the Right Half and trace a full loop.")
+    print("  2. CRUCIAL: START AT THE START / FINISH LINE and trace the full circuit loop.")
     print("  3. Press 'U' to undo, 'R' to reset, 'S' to save, 'Q' to quit.")
     print("=" * 70)
 
     while True:
         view = base_image.copy()
-
-        # Draw seam marker
-        cv2.line(view, (900, 0), (900, 1000), (0, 220, 255), 2)
 
         if pts:
             # Draw line segments

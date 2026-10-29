@@ -1,18 +1,12 @@
 """
-track/hybrid_tracking.py - Live OpenCV Tracking Node & Telemetry Streamer
-=========================================================================
+track/hybrid_tracking.py - Live Full-Track OpenCV Tracking Node & Telemetry Streamer
+===================================================================================
 Core Philosophy:
 - OpenCV acts as a pure physical sensor.
-- The camera observes the Right Half of the circuit (calibrated via 4 ArUco markers).
+- The camera observes the full circuit (calibrated via 4 ArUco markers at outer corners).
 - Detects car roofs using HSV color segmentation and corrects for camera parallax.
 - Snaps coordinates to the dense centerline to compute progress, speed, heading, and laps.
-- CRITICAL RULE:
-    * When a car IS detected on the camera: sends real-time coordinates & telemetry.
-    * When a car IS NOT detected (e.g. driving through the unobserved tunnel):
-      OpenCV sends NOTHING for that car.
-    * OpenCV does NOT manage tunnel state machines, portals, or fake dead-reckoning.
-    * The website dashboard automatically detects missing coordinates and displays
-      the car inside the tunnel until it re-emerges and OpenCV resumes sending telemetry.
+- Real-time continuous telemetry streaming to web dashboard and ESP-NOW transmitter.
 """
 
 import cv2
@@ -36,7 +30,7 @@ if str(_DIR) not in sys.path:
 from hybrid_config import (
     P, CAMERA_INDEX, CAM_W, CAM_H, W, H, PX_PER_M,
     CAR_CONFIGS, COLORS, pixel_to_xy, camera,
-    API_ENDPOINT, SEAM_X_PX, load_right_homography,
+    API_ENDPOINT, load_homography,
     ESP_SERIAL_PORT, ESP_BAUDRATE
 )
 from powerup_manager import PowerUpManager
@@ -297,7 +291,7 @@ class PureSensorTracker:
         if self.ref is None:
             self.ref = np.zeros((H, W, 3), dtype=np.uint8)
 
-        self.Hlive, self.h_source_name = load_right_homography()
+        self.Hlive, self.h_source_name = load_homography()
         print(f"[Tracker] Loaded 4-ArUco Homography Matrix from: {self.h_source_name}")
 
         # Load centerline & cumulative progress
@@ -370,10 +364,7 @@ class PureSensorTracker:
         self.last_cam_view = None
 
     def snap_to_centerline(self, x_px, y_px, prev_idx=None, global_search=False):
-        """Maps raw camera pixel to the nearest point on the centerline.
-        If global_search is True (e.g. car just re-emerged from the tunnel), searches the
-        entire circuit to lock on instantly without temporal window bias.
-        """
+        """Maps raw camera pixel to the nearest point on the centerline."""
         if self.line is None or len(self.line) == 0:
             return float(x_px), float(y_px), 0.0, 0, 0.0
 
@@ -409,7 +400,7 @@ class PureSensorTracker:
         return cx, cy, progress, idx, theta
 
     def process_frame(self, frame):
-        """Processes a live frame: detects cars via HSV and streams telemetry ONLY for visible cars."""
+        """Processes a live frame: detects cars via HSV and streams telemetry for visible cars."""
         current_time = time.time()
 
         # Fast half-scale processing (960x540) for high FPS
@@ -425,7 +416,7 @@ class PureSensorTracker:
             binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, self.kernel_small)
             binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, self.kernel_small)
             cs, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            cs = [c for c in cs if 35 <= cv2.contourArea(c) <= 62500]
+            cs = [c for c in cs if 25 <= cv2.contourArea(c) <= 62500]
             if not cs:
                 continue
 
@@ -452,7 +443,7 @@ class PureSensorTracker:
             u = CAM_W / 2 + (u - CAM_W / 2) * self.PARALLAX
             v = CAM_H / 2 + (v - CAM_H / 2) * self.PARALLAX
 
-            # Project through Right-Half homography to full track pixel coords
+            # Project through homography to full track pixel coords
             pts_in = np.float32([[[u, v]]])
             x_px, y_px = cv2.perspectiveTransform(pts_in, self.Hlive)[0, 0]
 
@@ -462,7 +453,7 @@ class PureSensorTracker:
                 iy = int(round(y_px))
                 if 0 <= ix < self.mask.shape[1] and 0 <= iy < self.mask.shape[0]:
                     if self.mask[iy, ix] == 0:
-                        # Color blob was outside the drivable track surface (e.g. spectator shoe, floor glare)
+                        # Color blob was outside the drivable track surface
                         continue
                 else:
                     continue
@@ -471,7 +462,7 @@ class PureSensorTracker:
 
         self.last_cam_view = small_frame
 
-        # 2. Update and Stream ONLY Visible Cars
+        # 2. Update and Stream Visible Cars
         for name, state in self.car_states.items():
             if name in detected_this_frame:
                 x_px, y_px = detected_this_frame[name]
@@ -519,7 +510,7 @@ class PureSensorTracker:
                 state["progress"] = round(float(progress), 1)
                 state["last_seen_time"] = current_time
 
-                # Stream Telemetry Packet (ONLY FOR VISIBLE CARS)
+                # Stream Telemetry Packet
                 telemetry_packet = {
                     "car": state["name"],
                     "x_m": state["x_m"],
@@ -544,8 +535,6 @@ class PureSensorTracker:
                 self.api_client.send(telemetry_packet)
 
             else:
-                # Car was NOT detected in this frame (e.g. inside the unobserved tunnel)
-                # DO NOT SEND ANY TELEMETRY PACKET!
                 state["status"] = "NOT_DETECTED"
                 state["vx"] = 0.0
                 state["vy"] = 0.0
@@ -557,20 +546,14 @@ class PureSensorTracker:
         return self.car_states
 
     def _build_static_radar_base(self):
-        """Pre-renders static track background, centerline, and seam once."""
+        """Pre-renders static track background and centerline once."""
         base = self.ref.copy()
-        tunnel_overlay = base[:, :SEAM_X_PX].copy()
-        cv2.rectangle(tunnel_overlay, (0, 0), (SEAM_X_PX, H), (20, 20, 25), -1)
-        cv2.addWeighted(tunnel_overlay, 0.72, base[:, :SEAM_X_PX], 0.28, 0, base[:, :SEAM_X_PX])
 
         if self.line is not None:
             cv2.polylines(base, [self.line.astype(np.int32)], True, (0, 0, 255), 2)
 
-        cv2.line(base, (SEAM_X_PX, 0), (SEAM_X_PX, H), (0, 220, 255), 2)
-        cv2.putText(base, "TUNNEL ZONE (UNOBSERVED)", (60, 42),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.70, (130, 130, 160), 2)
-        cv2.putText(base, "LIVE CAMERA ZONE (RIGHT HALF)", (SEAM_X_PX + 40, 42),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.70, (0, 255, 120), 2)
+        cv2.putText(base, "SMASHKART LIVE TRACK RADAR", (40, 42),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.75, (0, 255, 120), 2)
         self.static_radar_base = base
 
     def render_overlay(self, cars):
@@ -630,7 +613,7 @@ class PureSensorTracker:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="SmashKart Pure-Sensor Right-Half Camera Tracker")
+    parser = argparse.ArgumentParser(description="SmashKart Full-Track Camera Tracker")
     parser.add_argument("--endpoint", type=str, default=API_ENDPOINT,
                         help=f"Website API endpoint URL (default: {API_ENDPOINT})")
     parser.add_argument("--camera", type=int, default=CAMERA_INDEX,
@@ -640,11 +623,11 @@ def main():
     args = parser.parse_args()
 
     print("=" * 80)
-    print("SMASHKART PURE-SENSOR CAMERA TRACKER & ESP-NOW BROADCASTER")
+    print("SMASHKART FULL-TRACK CAMERA TRACKER & ESP-NOW BROADCASTER")
     print("=" * 80)
     print(f"Camera Device   : Index {args.camera}")
-    print(f"Tracking Zone   : Right Half (X >= {SEAM_X_PX} px)")
-    print(f"Rule            : Sends coordinates ONLY when car is visible.")
+    print(f"Tracking Zone   : Full Circuit ({W}x{H} px)")
+    print(f"Rule            : Real-time full-track tracking with 4 ArUco markers.")
     print(f"Target Endpoint : {args.endpoint}")
     print(f"ESP-NOW Port    : {args.serial_port}")
     print("Keys            : Press Q to exit | Press P to re-roll random power-ups")
