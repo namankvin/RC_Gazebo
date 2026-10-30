@@ -14,6 +14,7 @@ smashkart/.env
 **/.pytest_cache/
 smashkart/verification/*.log
 *.tsbuildinfo
+*.docx
 # Keep local configuration and the superseded archive out of the shared source.
 .env
 .env.*

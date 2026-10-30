@@ -5,34 +5,5 @@
     "x": 1446.0,
     "y": 841.0
   },
-  "portals": [
-    {
-      "id": 1,
-      "type": "enter",
-      "x": 900.0,
-      "y": 819.0,
-      "label": "TUNNEL ENTER 1"
-    },
-    {
-      "id": 1,
-      "type": "exit",
-      "x": 900.0,
-      "y": 706.0,
-      "label": "TUNNEL EXIT 1"
-    },
-    {
-      "id": 2,
-      "type": "enter",
-      "x": 900.0,
-      "y": 482.0,
-      "label": "TUNNEL PORTAL"
-    },
-    {
-      "id": 2,
-      "type": "exit",
-      "x": 900.0,
-      "y": 357.0,
-      "label": "TUNNEL EXIT 2"
-    }
-  ]
+  "portals": []
 }

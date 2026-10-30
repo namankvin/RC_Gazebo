@@ -48,15 +48,32 @@ np.save(P / "dense_centerline.npy", dense_arr)
 np.save(P / "cumulative_distance.npy", cum_arr)
 np.save(P / "lap_length.npy", np.float64(total))
 
-# 4. Fallback track_mask.png: Preserve custom painted mask if present
+# 4. Check track_mask.png alignment with the new centerline
 mask_file = P / "track_mask.png"
-if not mask_file.exists():
-    fallback_mask = np.zeros((1000, 1800), dtype=np.uint8)
-    cv2.polylines(fallback_mask, [dense_arr.astype(np.int32)], isClosed=True, color=255, thickness=65)
-    cv2.imwrite(str(mask_file), fallback_mask)
-    print("Generated automated corridor track_mask.png (fallback).")
-else:
-    print(f"Preserved existing custom track_mask.png ({mask_file.name}).")
+mask_valid = False
+
+if mask_file.exists():
+    try:
+        existing_mask = cv2.imread(str(mask_file), cv2.IMREAD_GRAYSCALE)
+        if existing_mask is not None and existing_mask.shape == (1000, 1800):
+            ys = np.clip(dense_arr[:, 1].astype(int), 0, 999)
+            xs = np.clip(dense_arr[:, 0].astype(int), 0, 1799)
+            coverage = float(np.sum(existing_mask[ys, xs] == 255)) / len(dense_arr)
+            print(f"Mask alignment check: {coverage * 100:.1f}% of centerline points are inside track_mask.png")
+            if coverage >= 0.70:
+                mask_valid = True
+                print("Preserved existing matching track_mask.png.")
+            else:
+                print("Track design changed! Old mask no longer covers the new circuit.")
+    except Exception as e:
+        print(f"Notice during mask check: {e}")
+
+if not mask_valid:
+    # Auto-generate fresh road mask along the new centerline (75px road width)
+    new_mask = np.zeros((1000, 1800), dtype=np.uint8)
+    cv2.polylines(new_mask, [dense_arr.astype(np.int32)], isClosed=True, color=255, thickness=75)
+    cv2.imwrite(str(mask_file), new_mask)
+    print("Auto-generated new track_mask.png matching the new track design (75px road corridor).")
 
 # 5. Build SVG path strings and update track_geometry.json
 svg_commands = [f"M {points[0][0]:.1f},{points[0][1]:.1f}"]
@@ -65,24 +82,25 @@ for pt in points[1:]:
 svg_commands.append("Z")
 centerline_svg = " ".join(svg_commands)
 
-# Extract road SVG corridor from mask if available
+# Extract road SVG corridor from mask
 road_svg = None
 if mask_file.exists():
     try:
         mask_img = cv2.imread(str(mask_file), cv2.IMREAD_GRAYSCALE)
         cnts, _ = cv2.findContours(mask_img, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
-        if len(cnts) >= 2:
-            co, ci = (cnts[0], cnts[1]) if cv2.contourArea(cnts[0]) > cv2.contourArea(cnts[1]) else (cnts[1], cnts[0])
-            po = cv2.approxPolyDP(co, 1.2, True)[:, 0, :]
-            pi = cv2.approxPolyDP(ci, 1.2, True)[:, 0, :]
-            def poly_to_svg(poly):
-                c = [f"M {poly[0][0]},{poly[0][1]}"]
-                for p in poly[1:]:
-                    c.append(f"L {p[0]},{p[1]}")
-                c.append("Z")
-                return " ".join(c)
-            road_svg = f"{poly_to_svg(po)} {poly_to_svg(pi)}"
-            print("Extracted vectorized road corridor SVG from track_mask.png!")
+        if cnts:
+            svg_parts = []
+            for cnt in cnts:
+                if cv2.contourArea(cnt) > 200:
+                    poly = cv2.approxPolyDP(cnt, 1.2, True)[:, 0, :]
+                    c = [f"M {poly[0][0]},{poly[0][1]}"]
+                    for p in poly[1:]:
+                        c.append(f"L {p[0]},{p[1]}")
+                    c.append("Z")
+                    svg_parts.append(" ".join(c))
+            if svg_parts:
+                road_svg = " ".join(svg_parts)
+                print(f"Extracted vectorized road corridor SVG ({len(svg_parts)} contour boundaries)!")
     except Exception as e:
         print(f"Notice: Could not extract road SVG: {e}")
 

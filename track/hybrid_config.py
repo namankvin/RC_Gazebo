@@ -5,8 +5,8 @@ from pathlib import Path
 
 P = Path(__file__).resolve().parent
 
-# Camera configuration (1080p DirectShow)
-CAMERA_INDEX = int(os.getenv('CAMERA_INDEX', '1'))
+# Camera configuration (DirectShow with MSMF fallback)
+CAMERA_INDEX = int(os.getenv('CAMERA_INDEX', '0'))
 CAM_W = 1920
 CAM_H = 1080
 
@@ -51,10 +51,15 @@ COLORS = {
     'Car 3 Orange': (0, 140, 255)
 }
 
-def camera():
-    cap = cv2.VideoCapture(CAMERA_INDEX, cv2.CAP_DSHOW)
+def camera(index=None):
+    idx = CAMERA_INDEX if index is None else index
+    cap = cv2.VideoCapture(idx, cv2.CAP_DSHOW)
     if not cap.isOpened():
-        raise RuntimeError(f'Webcam unavailable at index {CAMERA_INDEX}')
+        cap = cv2.VideoCapture(idx, cv2.CAP_MSMF)
+    if not cap.isOpened():
+        cap = cv2.VideoCapture(idx)
+    if not cap.isOpened():
+        raise RuntimeError(f'Webcam unavailable at index {idx}. Check USB connection.')
     cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAM_W)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAM_H)

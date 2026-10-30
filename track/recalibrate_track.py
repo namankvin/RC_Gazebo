@@ -9,7 +9,7 @@ Detects the 4 ArUco markers at the outer corners of the track (DICT_4X4_50):
 
 Saves on pressing 'S':
   1. perspective_matrix.npy (and backward-compatible H_right_live.npy, H_right.npy)
-  2. track_reference.png (full perspective-warped reference of the track)
+  2. track_reference.png (saved to both track/ and web/ for live dashboard sync)
 """
 
 import cv2
@@ -59,9 +59,14 @@ def save_calibration(frame, H_matrix):
     # 2. Warp entire frame to standard canvas (1800 x 1000)
     warped = cv2.warpPerspective(frame, H_matrix, (W, H))
 
-    # 3. Save full track reference image
+    # 3. Save full track reference image in track/ and sync to web/
     ref_path = P / "track_reference.png"
     cv2.imwrite(str(ref_path), warped)
+
+    web_ref = P.parent / "web" / "track_reference.png"
+    if web_ref.parent.exists():
+        cv2.imwrite(str(web_ref), warped)
+        print("Synced track_reference.png to web/ folder!")
 
     return warped
 
@@ -88,7 +93,10 @@ def main():
     print("  [Q] : Quit")
     print("=" * 70)
 
+    # Try DirectShow first, fallback to default backend
     cap = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW)
+    if not cap.isOpened():
+        cap = cv2.VideoCapture(args.camera)
     if not cap.isOpened():
         raise RuntimeError(f"Could not open camera at index {args.camera}")
 
@@ -96,6 +104,7 @@ def main():
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, CAM_W)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, CAM_H)
     cap.set(cv2.CAP_PROP_FPS, 30)
+    cap.set(cv2.CAP_PROP_AUTO_WB, 1)
 
     saved = False
 
@@ -139,7 +148,7 @@ def main():
                 print("\n" + "=" * 60)
                 print(">>> CALIBRATION SAVED SUCCESSFULLY! <<<")
                 print("Saved: perspective_matrix.npy")
-                print("Saved: track_reference.png")
+                print("Saved: track_reference.png (synced to web/ directory)")
                 print("=" * 60 + "\n")
                 break
 
@@ -155,4 +164,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

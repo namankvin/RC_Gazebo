@@ -61,17 +61,18 @@ def main():
     cv2.resizeWindow(window_name, 1260, 700)
     cv2.setMouseCallback(window_name, mouse)
 
+    show_mask = True
     print("=" * 70)
     print("INTERACTIVE CENTERLINE TRACING TOOL (Single Track)")
     print("=" * 70)
     print("Instructions:")
-    print("  1. Click sequentially along the center of the green road corridor.")
+    print("  1. Click sequentially along the center of the road.")
     print("  2. CRUCIAL: START AT THE START / FINISH LINE and trace the full circuit loop.")
-    print("  3. Press 'U' to undo, 'R' to reset, 'S' to save, 'Q' to quit.")
+    print("  3. [M] Toggle Mask overlay | [U] Undo | [R] Reset | [S] Save | [Q] Quit")
     print("=" * 70)
 
     while True:
-        view = base_image.copy()
+        view = (base_image if show_mask else raw_image).copy()
 
         if pts:
             # Draw line segments
@@ -90,13 +91,16 @@ def main():
 
         # HUD Overlay
         cv2.rectangle(view, (0, 0), (W_img, 45), (15, 15, 20), -1)
-        hud_text = f"Points: {len(pts)} | [L-Click] Add Point | [U] Undo | [R] Reset | [S] Save | [Q] Quit"
-        cv2.putText(view, hud_text, (20, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 255), 2)
+        hud_text = f"Points: {len(pts)} | [L-Click] Point | [M] Mask ({'ON' if show_mask else 'OFF'}) | [U] Undo | [R] Reset | [S] Save"
+        cv2.putText(view, hud_text, (20, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.60, (0, 255, 255), 2)
 
         cv2.imshow(window_name, view)
         key = cv2.waitKey(20) & 0xFF
 
-        if key == ord('u') and pts:
+        if key == ord('m'):
+            show_mask = not show_mask
+            print(f"Mask overlay: {'ON' if show_mask else 'OFF'}")
+        elif key == ord('u') and pts:
             popped = pts.pop()
             print(f"Undid point: {popped} (Remaining: {len(pts)})")
         elif key == ord('r'):
