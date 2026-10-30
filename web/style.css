@@ -799,3 +799,283 @@ body {
     min-height: 540px;
   }
 }
+
+
+/* ================= RACE CONTROL & ALL-DAY LEADERBOARD STYLES ================= */
+.race-control-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(11, 16, 29, 0.9);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 10px;
+  margin-top: 10px;
+}
+
+.race-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-start-race {
+  background: linear-gradient(135deg, #10B981, #059669);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 6px;
+  padding: 9px 16px;
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  cursor: pointer;
+  flex: 1;
+  transition: all 0.2s;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
+}
+
+.btn-start-race:hover {
+  background: #34D399;
+  color: #000;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.6);
+}
+
+.btn-start-race.racing {
+  background: linear-gradient(135deg, #EF4444, #DC2626);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.4);
+}
+
+.btn-reset-race {
+  background: #1E2D48;
+  color: #94A3B8;
+  border: 1px solid #334A70;
+  border-radius: 6px;
+  padding: 9px 12px;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-reset-race:hover {
+  background: #334A70;
+  color: #FFFFFF;
+}
+
+.laps-select-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  color: #94A3B8;
+  font-weight: 700;
+}
+
+.laps-dropdown {
+  background: #070B12;
+  color: #FACC15;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  outline: none;
+  cursor: pointer;
+}
+
+.driver-name-input {
+  background: rgba(7, 11, 18, 0.85);
+  border: 1px solid #1E2D48;
+  color: #FFFFFF;
+  font-family: var(--font-display);
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  outline: none;
+  width: 135px;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.driver-name-input:focus {
+  border-color: var(--cyan-neon);
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.4);
+  background: #0E1626;
+}
+
+.finish-pill {
+  background: linear-gradient(135deg, #10B981, #059669);
+  color: #000000;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.5px;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+}
+
+.btn-all-day-link {
+  background: linear-gradient(135deg, #F59E0B, #D97706);
+  color: #000000;
+  border: 1px solid #FACC15;
+  padding: 7px 14px;
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.8px;
+  transition: all 0.2s;
+}
+
+.btn-all-day-link:hover {
+  background: #FACC15;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.6);
+  transform: translateY(-1px);
+}
+
+/* ================= ROAD GLOW & TACTICAL MAP STYLES ================= */
+.live-road-glow {
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.live-road-path {
+  transition: stroke 0.3s ease, fill 0.3s ease;
+  filter: drop-shadow(0 0 10px rgba(0, 229, 255, 0.35));
+}
+
+/* ================= DUAL TELEMETRY FEEDS (BOTH CARS) ================= */
+.dual-telemetry-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.car-telemetry-col {
+  background: rgba(9, 14, 26, 0.85);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.car-telemetry-col:hover {
+  background: rgba(15, 23, 42, 0.95);
+}
+
+.car-telemetry-col.col-red {
+  border-left: 3px solid #EF4444;
+}
+
+.car-telemetry-col.col-red:hover,
+.car-telemetry-col.col-red.active-tele {
+  border-color: #EF4444;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.25);
+}
+
+.car-telemetry-col.col-blue {
+  border-left: 3px solid #3B82F6;
+}
+
+.car-telemetry-col.col-blue:hover,
+.car-telemetry-col.col-blue.active-tele {
+  border-color: #3B82F6;
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.25);
+}
+
+.telemetry-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.col-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.car-dot-red {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #EF4444;
+  box-shadow: 0 0 6px #EF4444;
+}
+
+.car-dot-blue {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #3B82F6;
+  box-shadow: 0 0 6px #3B82F6;
+}
+
+.tele-car-title {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #CBD5E1;
+}
+
+.tele-driver-name {
+  font-family: var(--font-mono);
+  font-size: 0.70rem;
+  font-weight: 700;
+  color: #FACC15;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gauges-subgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.gauge-item.mini {
+  background: rgba(4, 8, 16, 0.7);
+  border: 1px solid rgba(45, 67, 94, 0.35);
+  border-radius: 6px;
+  padding: 5px 6px;
+}
+
+.gauge-item.mini .gauge-label {
+  font-size: 0.55rem;
+  color: #64748B;
+  letter-spacing: 0.5px;
+}
+
+.gauge-item.mini .gauge-value {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #F8FAFC;
+  margin: 1px 0;
+}
+
+.gauge-item.mini .gauge-value small {
+  font-size: 0.58rem;
+  color: #94A3B8;
+}
+
+.gauge-item.mini .gauge-sub {
+  font-size: 0.55rem;
+  color: #38BDF8;
+}

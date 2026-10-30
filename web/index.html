@@ -23,7 +23,7 @@
         </div>
         <div class="brand-text">
           <span class="brand-title">SMASHKARTS <span class="accent-text">RADAR</span></span>
-          <span class="brand-subtitle">18 × 10 FT FULL-TRACK 4-ARUCO VISION SYSTEM</span>
+          <span class="brand-subtitle">19 × 11 FT FULL-TRACK 4-ARUCO VISION SYSTEM</span>
         </div>
       </div>
 
@@ -46,6 +46,9 @@
 
       <!-- Controls & WS Endpoint Input -->
       <div class="header-controls">
+        <a href="leaderboard.html" class="btn-all-day-link" title="Open All-Day Event Championship Leaderboard">
+          <span>🏆</span> ALL-DAY LEADERBOARD
+        </a>
         <div class="endpoint-input-wrapper">
           <span class="input-icon">⚡</span>
           <input type="text" id="endpoint-input" placeholder="ws://127.0.0.1:8080" value="ws://127.0.0.1:8080" spellcheck="false" />
@@ -77,14 +80,32 @@
         </div>
 
         <div class="svg-canvas-container" id="canvas-container">
-          <!-- The Full 1800x1000 Track SVG -->
-          <svg id="track-svg" viewBox="0 0 1800 1000" preserveAspectRatio="xMidYMid meet">
+          <!-- The Full 1900x1100 Track SVG -->
+          <svg id="track-svg" viewBox="0 0 1900 1100" preserveAspectRatio="xMidYMid meet">
             <defs>
-              <!-- Background Grid Pattern -->
-              <pattern id="bg-grid-dots" width="60" height="60" patternUnits="userSpaceOnUse">
-                <circle cx="2" cy="2" r="1.5" fill="#182538" opacity="0.6"/>
-                <line x1="0" y1="0" x2="60" y2="0" stroke="#101928" stroke-width="0.7"/>
-                <line x1="0" y1="0" x2="0" y2="60" stroke="#101928" stroke-width="0.7"/>
+              <!-- Deep Tactical Space/Radar Radial Gradient -->
+              <radialGradient id="bg-radar-radial" cx="50%" cy="50%" r="70%">
+                <stop offset="0%" stop-color="#0E192D"/>
+                <stop offset="45%" stop-color="#080F1C"/>
+                <stop offset="100%" stop-color="#03060C"/>
+              </radialGradient>
+
+              <!-- Cyber Tactical Grid Pattern (100px = 1 Foot Grid with 20px subdivisions) -->
+              <pattern id="cyber-tactical-grid" width="100" height="100" patternUnits="userSpaceOnUse">
+                <!-- Minor Grid Lines -->
+                <line x1="0" y1="20" x2="100" y2="20" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <line x1="0" y1="40" x2="100" y2="40" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <line x1="0" y1="60" x2="100" y2="60" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <line x1="0" y1="80" x2="100" y2="80" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <line x1="20" y1="0" x2="20" y2="100" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <line x1="40" y1="0" x2="40" y2="100" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <line x1="60" y1="0" x2="60" y2="100" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <line x1="80" y1="0" x2="80" y2="100" stroke="#16233B" stroke-width="0.5" opacity="0.35"/>
+                <!-- Major Grid Lines (1 Foot) -->
+                <line x1="0" y1="0" x2="100" y2="0" stroke="#1E3252" stroke-width="1.0" opacity="0.6"/>
+                <line x1="0" y1="0" x2="0" y2="100" stroke="#1E3252" stroke-width="1.0" opacity="0.6"/>
+                <!-- Subtle Intersection Crosshairs -->
+                <path d="M -4,0 L 4,0 M 0,-4 L 0,4" stroke="#00E5FF" stroke-width="0.8" opacity="0.35"/>
               </pattern>
 
               <!-- Checkered Start/Finish Pattern -->
@@ -96,6 +117,14 @@
               </pattern>
 
               <!-- Glowing Filters -->
+              <filter id="road-neon-glow" x="-30%" y="-30%" width="160%" height="160%">
+                <feGaussianBlur stdDeviation="5" result="blur"/>
+                <feMerge>
+                  <feMergeNode in="blur"/>
+                  <feMergeNode in="SourceGraphic"/>
+                </feMerge>
+              </filter>
+
               <filter id="glow-cyan" x="-50%" y="-50%" width="200%" height="200%">
                 <feGaussianBlur stdDeviation="6" result="blur"/>
                 <feMerge>
@@ -118,16 +147,65 @@
               </filter>
             </defs>
 
-            <!-- Outer Canvas Board Background -->
-            <rect x="0" y="0" width="1800" height="1000" fill="#0B101D"/>
-            <rect x="0" y="0" width="1800" height="1000" fill="url(#bg-grid-dots)"/>
+            <!-- Outer Canvas Board Background with Radial Cockpit Space Gradient & Cyber Grid -->
+            <rect x="0" y="0" width="1900" height="1100" fill="url(#bg-radar-radial)"/>
+            <rect x="0" y="0" width="1900" height="1100" fill="url(#cyber-tactical-grid)"/>
+
+            <!-- Tactical Radar Range Rings (Centered at 950, 550) -->
+            <g id="tactical-radar-rings" opacity="0.45" pointer-events="none">
+              <!-- Concentric Range Circles -->
+              <circle cx="950" cy="550" r="180" fill="none" stroke="#00E5FF" stroke-width="0.8" stroke-dasharray="4 8" opacity="0.3"/>
+              <circle cx="950" cy="550" r="360" fill="none" stroke="#00E5FF" stroke-width="0.9" stroke-dasharray="6 8" opacity="0.35"/>
+              <circle cx="950" cy="550" r="540" fill="none" stroke="#00E5FF" stroke-width="0.9" stroke-dasharray="8 10" opacity="0.4"/>
+              <circle cx="950" cy="550" r="720" fill="none" stroke="#00E5FF" stroke-width="1.0" stroke-dasharray="10 12" opacity="0.45"/>
+              <circle cx="950" cy="550" r="900" fill="none" stroke="#00E5FF" stroke-width="1.0" stroke-dasharray="12 14" opacity="0.35"/>
+
+              <!-- Axis Lines through Center -->
+              <line x1="50" y1="550" x2="1850" y2="550" stroke="#00E5FF" stroke-width="0.8" stroke-dasharray="10 8" opacity="0.25"/>
+              <line x1="950" y1="50" x2="950" y2="1050" stroke="#00E5FF" stroke-width="0.8" stroke-dasharray="10 8" opacity="0.25"/>
+
+              <!-- Radar Distance Callouts -->
+              <text x="1135" y="545" fill="#38BDF8" font-family="'JetBrains Mono', monospace" font-size="9" opacity="0.6">1.0m</text>
+              <text x="1315" y="545" fill="#38BDF8" font-family="'JetBrains Mono', monospace" font-size="9" opacity="0.6">2.0m</text>
+              <text x="1495" y="545" fill="#38BDF8" font-family="'JetBrains Mono', monospace" font-size="9" opacity="0.6">3.0m</text>
+              <text x="1675" y="545" fill="#38BDF8" font-family="'JetBrains Mono', monospace" font-size="9" opacity="0.6">4.0m</text>
+
+              <!-- Center Radar Crosshair Reticle -->
+              <circle cx="950" cy="550" r="14" fill="none" stroke="#00E5FF" stroke-width="1.2" opacity="0.7"/>
+              <circle cx="950" cy="550" r="3" fill="#00E5FF" opacity="0.8"/>
+            </g>
+
+            <!-- Tactical HUD Corner Brackets & Scale Telemetry -->
+            <g id="hud-corner-brackets" pointer-events="none">
+              <!-- Top Left Corner -->
+              <path d="M 25,65 L 25,25 L 65,25" fill="none" stroke="#00E5FF" stroke-width="2.2" opacity="0.8"/>
+              <text x="32" y="42" fill="#00E5FF" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="bold" opacity="0.7">ORIGIN (0,0)</text>
+
+              <!-- Top Right Corner -->
+              <path d="M 1835,25 L 1875,25 L 1875,65" fill="none" stroke="#00E5FF" stroke-width="2.2" opacity="0.8"/>
+              <text x="1780" y="42" fill="#00E5FF" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="bold" opacity="0.7">X: 5.79m (19ft)</text>
+
+              <!-- Bottom Right Corner -->
+              <path d="M 1875,1035 L 1875,1075 L 1835,1075" fill="none" stroke="#00E5FF" stroke-width="2.2" opacity="0.8"/>
+              <text x="1750" y="1068" fill="#00E5FF" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="bold" opacity="0.7">1900×1100 PX</text>
+
+              <!-- Bottom Left Corner -->
+              <path d="M 65,1075 L 25,1075 L 25,1035" fill="none" stroke="#00E5FF" stroke-width="2.2" opacity="0.8"/>
+              <text x="32" y="1068" fill="#00E5FF" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="bold" opacity="0.7">Y: 3.35m (11ft)</text>
+
+              <!-- Canvas Perimeter Framing -->
+              <rect x="25" y="25" width="1850" height="1050" fill="none" stroke="#1E2E4A" stroke-width="1" opacity="0.45"/>
+            </g>
 
             <!-- Optional Camera Background Layer (if track_reference.png is present) -->
-            <image id="camera-bg-image" x="0" y="0" width="1800" height="1000" href="track_reference.png" opacity="0.25" preserveAspectRatio="none" style="display:none;"/>
+            <image id="camera-bg-image" x="0" y="0" width="1900" height="1100" href="track_reference.png" opacity="0.25" preserveAspectRatio="none" style="display:none;"/>
 
             <!-- ================= ROADWAY & CENTERLINE LAYER ================= -->
+            <!-- Ambient Neon Track Boundary Underglow -->
+            <path id="live-road-glow" class="live-road-glow" d="" fill="none" stroke="#00E5FF" stroke-width="6.5" opacity="0.35" filter="url(#road-neon-glow)"/>
+
             <!-- Solid Road Surface (Vectorized from track_mask.png) -->
-            <path id="live-road" class="live-road-path" d="" fill="#1E2A3A" fill-rule="evenodd" stroke="#00E5FF" stroke-width="2.2" opacity="0.95"/>
+            <path id="live-road" class="live-road-path" d="" fill="#141E2E" fill-rule="evenodd" stroke="#00E5FF" stroke-width="2.4" opacity="0.96"/>
 
             <!-- Centerline Dashed Path (Full Circuit) -->
             <path id="track-centerline" class="centerline-live" d="" fill="none" stroke="#EF4444" stroke-width="2.8" stroke-dasharray="14 10" opacity="0.95"/>
@@ -160,7 +238,7 @@
               </g>
 
               <!-- Tag 1: Outer Top-Right Corner -->
-              <g id="aruco-1" transform="translate(1740, 50)">
+              <g id="aruco-1" transform="translate(1840, 50)">
                 <rect x="-22" y="-22" width="44" height="44" rx="4" fill="#000000" stroke="#00E5FF" stroke-width="2"/>
                 <rect x="-16" y="-16" width="14" height="14" fill="#FFFFFF"/>
                 <rect x="2" y="-16" width="14" height="14" fill="#FFFFFF"/>
@@ -171,7 +249,7 @@
               </g>
 
               <!-- Tag 2: Outer Bottom-Right Corner -->
-              <g id="aruco-2" transform="translate(1740, 940)">
+              <g id="aruco-2" transform="translate(1840, 1040)">
                 <rect x="-22" y="-22" width="44" height="44" rx="4" fill="#000000" stroke="#00E5FF" stroke-width="2"/>
                 <rect x="-16" y="-16" width="32" height="10" fill="#FFFFFF"/>
                 <rect x="-16" y="2" width="32" height="10" fill="#000000"/>
@@ -180,7 +258,7 @@
               </g>
 
               <!-- Tag 3: Outer Bottom-Left Corner -->
-              <g id="aruco-3" transform="translate(60, 940)">
+              <g id="aruco-3" transform="translate(60, 1040)">
                 <rect x="-22" y="-22" width="44" height="44" rx="4" fill="#000000" stroke="#00E5FF" stroke-width="2"/>
                 <rect x="-16" y="-16" width="14" height="14" fill="#000000"/>
                 <rect x="2" y="-16" width="14" height="14" fill="#FFFFFF"/>
@@ -199,7 +277,7 @@
 
         <div class="stage-footer">
           <div class="footer-meta">
-            <span>TRACK: <strong>18 × 10 FT (1800 × 1000 PX)</strong></span>
+            <span>TRACK: <strong>19 × 11 FT (1900 × 1100 PX)</strong></span>
             <span>SCALE: <strong>100 PX/FT (328.1 PX/M)</strong></span>
             <span>HOMOGRAPHY: <strong>4 CORNER ARUCO TAGS (0, 1, 2, 3)</strong></span>
           </div>
@@ -211,59 +289,218 @@
 
       <!-- Right Column: The Live Race Leaderboard & Telemetry Station -->
       <aside class="leaderboard-sidebar">
-        <!-- Sidebar Header with Race Clock -->
+        <!-- Sidebar Header with Race Clock & Race Controls -->
         <div class="sidebar-header-card">
           <div class="sidebar-title-row">
-            <h3 class="sidebar-title">RACE LEADERBOARD</h3>
-            <span class="live-tag">LIVE</span>
+            <h3 class="sidebar-title">2-CAR HEAD-TO-HEAD RACE</h3>
+            <span class="live-tag" id="race-status-tag">READY</span>
           </div>
+
+          <!-- Official Race Control Bar -->
+          <div class="race-control-panel">
+            <div class="race-control-row">
+              <div class="laps-select-wrap">
+                <span>RACE LAPS:</span>
+                <select id="target-laps-select" class="laps-dropdown" title="Select number of laps to finish the race">
+                  <option value="1">1 Lap</option>
+                  <option value="2">2 Laps</option>
+                  <option value="3" selected>3 Laps</option>
+                  <option value="5">5 Laps</option>
+                  <option value="8">8 Laps</option>
+                  <option value="10">10 Laps</option>
+                </select>
+              </div>
+              <span id="race-mode-label" style="font-size: 0.72rem; color: #10B981; font-weight: 700;">2 CARS ACTIVE</span>
+            </div>
+            <div class="race-control-row">
+              <button id="btn-start-race" class="btn-start-race">▶ START RACE</button>
+              <button id="btn-reset-race" class="btn-reset-race" title="Reset Current Heat">↺ RESET</button>
+            </div>
+          </div>
+
           <div class="race-timer-bar">
             <div class="timer-box">
-              <span class="timer-label">SESSION TIME</span>
-              <span class="timer-value" id="race-clock">00:00.0</span>
+              <span class="timer-label">RACE CLOCK</span>
+              <span class="timer-value" id="race-clock">00:00.000</span>
             </div>
             <div class="timer-box">
-              <span class="timer-label">ACTIVE KARTS</span>
-              <span class="timer-value" id="active-karts-count">3 / 3</span>
+              <span class="timer-label">RACERS</span>
+              <span class="timer-value" id="active-karts-count">2 Karts</span>
             </div>
             <div class="timer-box">
-              <span class="timer-label">LEADER LAP</span>
-              <span class="timer-value" id="leader-lap-count">L1</span>
+              <span class="timer-label">TARGET LAP</span>
+              <span class="timer-value" id="leader-lap-count">Lap 0/3</span>
             </div>
           </div>
         </div>
 
-        <!-- Dynamic Leaderboard Cards Container -->
+        <!-- Dynamic Leaderboard Cards Container with Persistent Editable Driver Inputs -->
         <div class="leaderboard-cards" id="leaderboard-container">
-          <!-- Cards for Car 1, Car 2, Car 3 are rendered here via app.js -->
+          <!-- Car 1 Card (Red) -->
+          <div class="kart-card p1 selected" id="card-car-1" onclick="window.app.selectCar('Car 1 Red')">
+            <div class="kart-card-header">
+              <div class="kart-identity">
+                <span class="rank-badge gold" id="c1-rank">P1</span>
+                <div class="kart-name-wrap">
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <span class="kart-color-dot" style="background: #EF4444; box-shadow: 0 0 8px rgba(239,68,68,0.7);"></span>
+                    <input type="text" id="driver-input-1" class="driver-name-input" 
+                           value="Player 1" 
+                           placeholder="Driver 1 Name" 
+                           title="Click to edit Driver 1 name (Saved to All-Day Leaderboard)"
+                           onclick="event.stopPropagation();" />
+                  </div>
+                </div>
+              </div>
+              <div id="c1-status-wrap">
+                <span class="kart-status-badge not-detected" id="c1-status">READY</span>
+              </div>
+            </div>
+
+            <div class="kart-progress-bar-wrap">
+              <div class="kart-progress-bar" id="c1-bar" style="width: 0%; background: linear-gradient(90deg, #EF4444, #00E5FF);"></div>
+            </div>
+
+            <div class="kart-metrics-row">
+              <div class="metric-cell">
+                <span class="label">LAP</span>
+                <span class="val" id="c1-lap">0 / 3</span>
+              </div>
+              <div class="metric-cell">
+                <span class="label">PROG</span>
+                <span class="val" id="c1-prog">0%</span>
+              </div>
+              <div class="metric-cell">
+                <span class="label">SPEED</span>
+                <span class="val" id="c1-speed">0.0 <small>m/s</small></span>
+              </div>
+              <div class="metric-cell">
+                <span class="label">GAP</span>
+                <span class="val" id="c1-gap" style="color: #FACC15;">LEADER</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Car 2 Card (Blue) -->
+          <div class="kart-card p2" id="card-car-2" onclick="window.app.selectCar('Car 2 Blue')">
+            <div class="kart-card-header">
+              <div class="kart-identity">
+                <span class="rank-badge silver" id="c2-rank">P2</span>
+                <div class="kart-name-wrap">
+                  <div style="display:flex; align-items:center; gap:6px;">
+                    <span class="kart-color-dot" style="background: #3B82F6; box-shadow: 0 0 8px rgba(59,130,246,0.7);"></span>
+                    <input type="text" id="driver-input-2" class="driver-name-input" 
+                           value="Player 2" 
+                           placeholder="Driver 2 Name" 
+                           title="Click to edit Driver 2 name (Saved to All-Day Leaderboard)"
+                           onclick="event.stopPropagation();" />
+                  </div>
+                </div>
+              </div>
+              <div id="c2-status-wrap">
+                <span class="kart-status-badge not-detected" id="c2-status">READY</span>
+              </div>
+            </div>
+
+            <div class="kart-progress-bar-wrap">
+              <div class="kart-progress-bar" id="c2-bar" style="width: 0%; background: linear-gradient(90deg, #3B82F6, #00E5FF);"></div>
+            </div>
+
+            <div class="kart-metrics-row">
+              <div class="metric-cell">
+                <span class="label">LAP</span>
+                <span class="val" id="c2-lap">0 / 3</span>
+              </div>
+              <div class="metric-cell">
+                <span class="label">PROG</span>
+                <span class="val" id="c2-prog">0%</span>
+              </div>
+              <div class="metric-cell">
+                <span class="label">SPEED</span>
+                <span class="val" id="c2-speed">0.0 <small>m/s</small></span>
+              </div>
+              <div class="metric-cell">
+                <span class="label">GAP</span>
+                <span class="val" id="c2-gap" style="color: #94A3B8;">+0.0s</span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        <!-- Telemetry Gauges Card (Selected / Lead Car Deep Dive) -->
+        <!-- Dual Telemetry Feeds Card (Both Cars Live Side-by-Side) -->
         <div class="telemetry-deep-card">
           <div class="deep-card-header">
-            <span class="deep-title">LIVE TELEMETRY FEEDS</span>
-            <span class="deep-badge" id="telemetry-car-badge">CAR 1 RED</span>
+            <span class="deep-title">DUAL LIVE TELEMETRY FEEDS</span>
+            <span class="stage-badge" style="font-size: 0.65rem; color: #10B981; border-color: #10B981;">60 FPS SYNC</span>
           </div>
-          <div class="gauges-grid">
-            <div class="gauge-item">
-              <span class="gauge-label">SPEED</span>
-              <span class="gauge-value" id="g-speed">0.00 <small>m/s</small></span>
-              <span class="gauge-sub" id="g-speed-kmh">0.0 km/h</span>
+
+          <div class="dual-telemetry-grid">
+            <!-- CAR 1 (RED) COLUMN -->
+            <div class="car-telemetry-col col-red" onclick="window.app.selectCar('Car 1 Red')">
+              <div class="telemetry-col-header">
+                <div class="col-title-wrap">
+                  <span class="car-dot-red"></span>
+                  <span class="tele-car-title">CAR 1 (RED)</span>
+                </div>
+                <span class="tele-driver-name" id="c1-tele-name">Player 1</span>
+              </div>
+
+              <div class="gauges-subgrid">
+                <div class="gauge-item mini">
+                  <span class="gauge-label">SPEED</span>
+                  <span class="gauge-value" id="c1-tele-speed">0.00 <small>m/s</small></span>
+                  <span class="gauge-sub" id="c1-tele-kmh">0.0 km/h</span>
+                </div>
+                <div class="gauge-item mini">
+                  <span class="gauge-label">HEADING (θ)</span>
+                  <span class="gauge-value" id="c1-tele-heading">0.0°</span>
+                  <span class="gauge-sub" id="c1-tele-heading-rad">0.00 rad</span>
+                </div>
+                <div class="gauge-item mini">
+                  <span class="gauge-label">ANGULAR (ω)</span>
+                  <span class="gauge-value" id="c1-tele-omega">0.00 <small>r/s</small></span>
+                  <span class="gauge-sub">Yaw Rate</span>
+                </div>
+                <div class="gauge-item mini">
+                  <span class="gauge-label">COORDS</span>
+                  <span class="gauge-value" id="c1-tele-coords-m">0.0, 0.0 <small>m</small></span>
+                  <span class="gauge-sub" id="c1-tele-coords-px">0, 0 px</span>
+                </div>
+              </div>
             </div>
-            <div class="gauge-item">
-              <span class="gauge-label">HEADING (θ)</span>
-              <span class="gauge-value" id="g-heading">0.0°</span>
-              <span class="gauge-sub" id="g-heading-rad">0.00 rad</span>
-            </div>
-            <div class="gauge-item">
-              <span class="gauge-label">ANGULAR (ω)</span>
-              <span class="gauge-value" id="g-omega">0.00 <small>rad/s</small></span>
-              <span class="gauge-sub">Yaw Rate</span>
-            </div>
-            <div class="gauge-item">
-              <span class="gauge-label">COORDINATES</span>
-              <span class="gauge-value" id="g-coords-m">0.00, 0.00 <small>m</small></span>
-              <span class="gauge-sub" id="g-coords-px">0px, 0px</span>
+
+            <!-- CAR 2 (BLUE) COLUMN -->
+            <div class="car-telemetry-col col-blue" onclick="window.app.selectCar('Car 2 Blue')">
+              <div class="telemetry-col-header">
+                <div class="col-title-wrap">
+                  <span class="car-dot-blue"></span>
+                  <span class="tele-car-title">CAR 2 (BLUE)</span>
+                </div>
+                <span class="tele-driver-name" id="c2-tele-name">Player 2</span>
+              </div>
+
+              <div class="gauges-subgrid">
+                <div class="gauge-item mini">
+                  <span class="gauge-label">SPEED</span>
+                  <span class="gauge-value" id="c2-tele-speed">0.00 <small>m/s</small></span>
+                  <span class="gauge-sub" id="c2-tele-kmh">0.0 km/h</span>
+                </div>
+                <div class="gauge-item mini">
+                  <span class="gauge-label">HEADING (θ)</span>
+                  <span class="gauge-value" id="c2-tele-heading">0.0°</span>
+                  <span class="gauge-sub" id="c2-tele-heading-rad">0.00 rad</span>
+                </div>
+                <div class="gauge-item mini">
+                  <span class="gauge-label">ANGULAR (ω)</span>
+                  <span class="gauge-value" id="c2-tele-omega">0.00 <small>r/s</small></span>
+                  <span class="gauge-sub">Yaw Rate</span>
+                </div>
+                <div class="gauge-item mini">
+                  <span class="gauge-label">COORDS</span>
+                  <span class="gauge-value" id="c2-tele-coords-m">0.0, 0.0 <small>m</small></span>
+                  <span class="gauge-sub" id="c2-tele-coords-px">0, 0 px</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>

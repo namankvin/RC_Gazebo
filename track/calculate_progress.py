@@ -13,9 +13,13 @@ Generates:
 import json
 import cv2
 import numpy as np
+import sys
 from pathlib import Path
 
 P = Path(__file__).resolve().parent
+if str(P) not in sys.path:
+    sys.path.insert(0, str(P))
+from hybrid_config import W, H
 centerline_file = P / "centerline_points.npy"
 
 if not centerline_file.exists():
@@ -55,25 +59,25 @@ mask_valid = False
 if mask_file.exists():
     try:
         existing_mask = cv2.imread(str(mask_file), cv2.IMREAD_GRAYSCALE)
-        if existing_mask is not None and existing_mask.shape == (1000, 1800):
-            ys = np.clip(dense_arr[:, 1].astype(int), 0, 999)
-            xs = np.clip(dense_arr[:, 0].astype(int), 0, 1799)
+        if existing_mask is not None and existing_mask.shape == (H, W):
+            ys = np.clip(dense_arr[:, 1].astype(int), 0, H - 1)
+            xs = np.clip(dense_arr[:, 0].astype(int), 0, W - 1)
             coverage = float(np.sum(existing_mask[ys, xs] == 255)) / len(dense_arr)
             print(f"Mask alignment check: {coverage * 100:.1f}% of centerline points are inside track_mask.png")
             if coverage >= 0.70:
                 mask_valid = True
                 print("Preserved existing matching track_mask.png.")
             else:
-                print("Track design changed! Old mask no longer covers the new circuit.")
+                print("Track design changed or dimensions resized! Old mask no longer covers the new circuit.")
     except Exception as e:
         print(f"Notice during mask check: {e}")
 
 if not mask_valid:
     # Auto-generate fresh road mask along the new centerline (75px road width)
-    new_mask = np.zeros((1000, 1800), dtype=np.uint8)
+    new_mask = np.zeros((H, W), dtype=np.uint8)
     cv2.polylines(new_mask, [dense_arr.astype(np.int32)], isClosed=True, color=255, thickness=75)
     cv2.imwrite(str(mask_file), new_mask)
-    print("Auto-generated new track_mask.png matching the new track design (75px road corridor).")
+    print(f"Auto-generated new track_mask.png matching the new track design (75px road corridor, {W}x{H}).")
 
 # 5. Build SVG path strings and update track_geometry.json
 svg_commands = [f"M {points[0][0]:.1f},{points[0][1]:.1f}"]
