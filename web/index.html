@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SmashKarts Live Radar & Race Leaderboard</title>
+  <title>SmashKarts Live Full-Track Radar & Race Leaderboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700;800&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
@@ -17,13 +17,13 @@
         <div class="brand-logo">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
             <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#00E5FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 17L12 22L22 17" stroke="#00E5FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 17L12 22L2 17" stroke="#00E5FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M2 12L12 17L22 12" stroke="#FF007F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </div>
         <div class="brand-text">
           <span class="brand-title">SMASHKARTS <span class="accent-text">RADAR</span></span>
-          <span class="brand-subtitle">18 × 10 FT HYBRID TELEMETRY & TUNNEL SYSTEM</span>
+          <span class="brand-subtitle">18 × 10 FT FULL-TRACK 4-ARUCO VISION SYSTEM</span>
         </div>
       </div>
 
@@ -48,7 +48,7 @@
       <div class="header-controls">
         <div class="endpoint-input-wrapper">
           <span class="input-icon">⚡</span>
-          <input type="text" id="endpoint-input" placeholder="ws://127.0.0.1:8080 or Cloudflare wss://..." value="ws://127.0.0.1:8080" spellcheck="false" />
+          <input type="text" id="endpoint-input" placeholder="ws://127.0.0.1:8080" value="ws://127.0.0.1:8080" spellcheck="false" />
           <button id="btn-connect" class="btn-primary" title="Connect WebSocket">CONNECT</button>
         </div>
         <button id="btn-demo-toggle" class="btn-demo" title="Toggle Simulation for testing without camera">
@@ -59,14 +59,16 @@
 
     <!-- Main Dashboard Grid -->
     <main class="dashboard-grid">
-      <!-- Left Column: The Interactive Hybrid Track SVG Map -->
+      <!-- Left Column: The Interactive Track SVG Map -->
       <section class="track-stage-card">
         <div class="stage-header">
           <div class="stage-title-wrap">
-            <h2 class="stage-title">HYBRID TRACK RADAR MONITOR</h2>
-            <span class="stage-badge">SEAM AT X = 900 PX (2.74 M)</span>
+            <h2 class="stage-title">FULL TRACK RADAR MONITOR</h2>
+            <span class="stage-badge" id="track-sync-badge">CALIBRATED VIA 4 ARUCO CORNERS</span>
           </div>
           <div class="stage-tools">
+            <button id="btn-sync-track" class="btn-tool" title="Reload latest track geometry from calibration">SYNC TRACK</button>
+            <button id="btn-cam-overlay-toggle" class="btn-tool" title="Overlay Real Camera Reference Image">CAM OVERLAY</button>
             <button id="btn-centerline-toggle" class="btn-tool active" title="Toggle Centerline Dashed Line">DASH LINE</button>
             <button id="btn-points-toggle" class="btn-tool active" title="Toggle Centerline Red Points">RED POINTS</button>
             <button id="btn-tags-toggle" class="btn-tool active" title="Toggle Car HUD Labels">CAR TAGS</button>
@@ -75,7 +77,7 @@
         </div>
 
         <div class="svg-canvas-container" id="canvas-container">
-          <!-- The Full 1800x1000 Track SVG matching the user's reference photo -->
+          <!-- The Full 1800x1000 Track SVG -->
           <svg id="track-svg" viewBox="0 0 1800 1000" preserveAspectRatio="xMidYMid meet">
             <defs>
               <!-- Background Grid Pattern -->
@@ -83,17 +85,6 @@
                 <circle cx="2" cy="2" r="1.5" fill="#182538" opacity="0.6"/>
                 <line x1="0" y1="0" x2="60" y2="0" stroke="#101928" stroke-width="0.7"/>
                 <line x1="0" y1="0" x2="0" y2="60" stroke="#101928" stroke-width="0.7"/>
-              </pattern>
-
-              <!-- Tunnel Grid Pattern with Diagonal Mesh -->
-              <pattern id="tunnel-grid-mesh" width="40" height="40" patternUnits="userSpaceOnUse">
-                <path d="M 0 40 L 40 0 M 0 0 L 40 40" stroke="#131B2A" stroke-width="0.8" opacity="0.7"/>
-              </pattern>
-
-              <!-- Caution Hazard Stripes for Center Seam -->
-              <pattern id="hazard-pattern" width="28" height="28" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
-                <rect x="0" y="0" width="14" height="28" fill="#FACC15"/>
-                <rect x="14" y="0" width="14" height="28" fill="#0B101D"/>
               </pattern>
 
               <!-- Checkered Start/Finish Pattern -->
@@ -121,30 +112,6 @@
                 </feMerge>
               </filter>
 
-              <filter id="glow-purple" x="-50%" y="-50%" width="200%" height="200%">
-                <feGaussianBlur stdDeviation="8" result="blur"/>
-                <feMerge>
-                  <feMergeNode in="blur"/>
-                  <feMergeNode in="SourceGraphic"/>
-                </feMerge>
-              </filter>
-
-              <!-- Left Tunnel & Right Live Halves Clip Paths -->
-              <clipPath id="left-tunnel-clip">
-                <rect x="0" y="0" width="900" height="1000"/>
-              </clipPath>
-              <clipPath id="right-live-clip">
-                <rect x="900" y="0" width="900" height="1000"/>
-              </clipPath>
-
-              <!-- Headlight Beam Projection Gradient -->
-              <linearGradient id="headlight-beam" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
-                <stop offset="30%" stop-color="#FEF08A" stop-opacity="0.5"/>
-                <stop offset="75%" stop-color="#FDE047" stop-opacity="0.15"/>
-                <stop offset="100%" stop-color="#FDE047" stop-opacity="0"/>
-              </linearGradient>
-
               <!-- Car Drop Shadow -->
               <filter id="car-shadow" x="-50%" y="-50%" width="200%" height="200%">
                 <feDropShadow dx="0" dy="2" stdDeviation="3.5" flood-color="#000000" flood-opacity="0.75"/>
@@ -155,75 +122,22 @@
             <rect x="0" y="0" width="1800" height="1000" fill="#0B101D"/>
             <rect x="0" y="0" width="1800" height="1000" fill="url(#bg-grid-dots)"/>
 
-            <!-- ================= LEFT HALF: TUNNEL ZONE (0 to 900 px) ================= -->
-            <g id="tunnel-zone" class="tunnel-group">
-              <!-- Darkened Tunnel Backing with Mesh -->
-              <rect x="0" y="0" width="900" height="1000" fill="#070B14" opacity="0.88"/>
-              <rect x="0" y="0" width="900" height="1000" fill="url(#tunnel-grid-mesh)"/>
-
-              <!-- Vertical guide rails in tunnel with end notches -->
-              <g stroke="#1E385B" opacity="0.85">
-                <line x1="120" y1="40" x2="120" y2="960" stroke-dasharray="6 8" stroke-width="1.2"/>
-                <polygon points="117,45 120,38 123,45" fill="#1E385B"/>
-                <polygon points="117,955 120,962 123,955" fill="#1E385B"/>
-
-                <line x1="260" y1="40" x2="260" y2="960" stroke-dasharray="6 8" stroke-width="1.2"/>
-                <polygon points="257,45 260,38 263,45" fill="#1E385B"/>
-                <polygon points="257,955 260,962 263,955" fill="#1E385B"/>
-
-                <line x1="400" y1="40" x2="400" y2="960" stroke-dasharray="6 8" stroke-width="1.2"/>
-                <polygon points="397,45 400,38 403,45" fill="#1E385B"/>
-                <polygon points="397,955 400,962 403,955" fill="#1E385B"/>
-
-                <line x1="540" y1="40" x2="540" y2="960" stroke-dasharray="6 8" stroke-width="1.2"/>
-                <polygon points="537,45 540,38 543,45" fill="#1E385B"/>
-                <polygon points="537,955 540,962 543,955" fill="#1E385B"/>
-
-                <line x1="680" y1="40" x2="680" y2="960" stroke-dasharray="6 8" stroke-width="1.2"/>
-                <polygon points="677,45 680,38 683,45" fill="#1E385B"/>
-                <polygon points="677,955 680,962 683,955" fill="#1E385B"/>
-
-                <line x1="820" y1="40" x2="820" y2="960" stroke-dasharray="6 8" stroke-width="1.2"/>
-                <polygon points="817,45 820,38 823,45" fill="#1E385B"/>
-                <polygon points="817,955 820,962 823,955" fill="#1E385B"/>
-              </g>
-
-              <!-- Left Tunnel Section Badge -->
-              <g class="zone-badge tunnel-badge-pill" transform="translate(180, 52)">
-                <rect x="-10" y="-18" width="460" height="38" rx="19" fill="#17112E" stroke="#A855F7" stroke-width="1.8" filter="url(#glow-purple)"/>
-                <circle cx="10" cy="1" r="5" fill="#C084FC"/>
-                <text x="25" y="6" class="badge-title purple-text">LEFT TUNNEL SECTION • CAMERA BLIND ZONE</text>
-                <text x="75" y="36" class="badge-sub-label purple-muted">(Cars entering here become invisible until redetected outside)</text>
-              </g>
-            </g>
-
-            <!-- ================= RIGHT HALF: OPENCV TRACKING ZONE (900 to 1800 px) ================= -->
-            <g id="camera-zone" class="camera-group">
-              <!-- Right Half Header Badge -->
-              <g class="zone-badge camera-badge-pill" transform="translate(1120, 52)">
-                <rect x="-10" y="-18" width="480" height="38" rx="19" fill="#0A1D30" stroke="#00E5FF" stroke-width="1.8" filter="url(#glow-cyan)"/>
-                <circle cx="10" cy="1" r="5" fill="#38BDF8"/>
-                <text x="25" y="6" class="badge-title cyan-text">OPENCV LIVE TRACKING ZONE (900–1800 px)</text>
-                <text x="90" y="36" class="badge-sub-label cyan-muted">(Live positions calibrated via 4 Corner ArUco Markers)</text>
-              </g>
-            </g>
+            <!-- Optional Camera Background Layer (if track_reference.png is present) -->
+            <image id="camera-bg-image" x="0" y="0" width="1800" height="1000" href="track_reference.png" opacity="0.25" preserveAspectRatio="none" style="display:none;"/>
 
             <!-- ================= ROADWAY & CENTERLINE LAYER ================= -->
-            <!-- Ghosted Tunnel Road (Left of Seam, clipped to x < 900) -->
-            <path id="tunnel-road" class="tunnel-road-path" d="" fill="#182436" fill-rule="evenodd" opacity="0.32" clip-path="url(#left-tunnel-clip)"/>
-            <!-- Solid Live Road Surface (Full Track with stroke and fill) -->
-            <path id="live-road" class="live-road-path" d="" fill="#2D3F55" fill-rule="evenodd" stroke="#3D5677" stroke-width="2.5"/>
+            <!-- Solid Road Surface (Vectorized from track_mask.png) -->
+            <path id="live-road" class="live-road-path" d="" fill="#1E2A3A" fill-rule="evenodd" stroke="#00E5FF" stroke-width="2.2" opacity="0.95"/>
 
-            <!-- Centerline Dashed Path -->
-            <path id="track-centerline-ghost" class="centerline-ghost" d="" fill="none" stroke="#EF4444" stroke-width="2" stroke-dasharray="10 10" opacity="0.18" clip-path="url(#left-tunnel-clip)"/>
+            <!-- Centerline Dashed Path (Full Circuit) -->
             <path id="track-centerline" class="centerline-live" d="" fill="none" stroke="#EF4444" stroke-width="2.8" stroke-dasharray="14 10" opacity="0.95"/>
 
-            <!-- Centerline Individual Red Points Waypoints Layer -->
+            <!-- Centerline Individual Red Waypoints Layer -->
             <g id="centerline-points-layer" class="centerline-points-group"></g>
 
-            <!-- Start / Finish Line Checkered Block (Aligned with Waypoint 0 at x=1446, y=841) -->
+            <!-- Start / Finish Line Checkered Banner (Dynamically positioned by app.js) -->
             <g id="finish-line-group" transform="translate(1446, 841)">
-              <!-- White line crossing the track vertically -->
+              <!-- White line crossing the track -->
               <line x1="0" y1="-30" x2="0" y2="26" stroke="#FFFFFF" stroke-width="4" stroke-dasharray="8 4"/>
               <!-- Checkered Flag Block Strip -->
               <rect x="-5" y="-28" width="10" height="54" fill="url(#checkered-pattern)" stroke="#CBD5E1" stroke-width="1" opacity="0.9"/>
@@ -232,64 +146,49 @@
               <text x="0" y="-37" class="finish-text" text-anchor="middle" fill="#FACC15" font-weight="bold" font-size="10">🏁 START / FINISH</text>
             </g>
 
-            <!-- ================= CENTER SEAM HAZARD DIVIDER (X = 900) ================= -->
-            <g id="center-seam-group">
-              <!-- Yellow/Black Hazard Striped Seam Line -->
-              <rect x="893" y="0" width="14" height="1000" fill="url(#hazard-pattern)" stroke="#FACC15" stroke-width="1.2"/>
-
-              <!-- Tunnel Portal Entrance Indicator (Top) -->
-              <g id="portal-enter-badge" transform="translate(900, 260)">
-                <rect x="-85" y="-14" width="80" height="28" rx="6" fill="#141A24" stroke="#FACC15" stroke-width="1.6"/>
-                <text x="-45" y="4" class="portal-text" text-anchor="middle">◄ TUNNEL PORTAL</text>
+            <!-- ================= 4 OUTER CORNER ARUCO BADGES ================= -->
+            <g id="aruco-tags-group">
+              <!-- Tag 0: Outer Top-Left Corner (Origin) -->
+              <g id="aruco-0" transform="translate(60, 50)">
+                <rect x="-22" y="-22" width="44" height="44" rx="4" fill="#000000" stroke="#00E5FF" stroke-width="2"/>
+                <rect x="-16" y="-16" width="14" height="14" fill="#FFFFFF"/>
+                <rect x="2" y="-16" width="14" height="14" fill="#000000"/>
+                <rect x="-16" y="2" width="14" height="14" fill="#000000"/>
+                <rect x="2" y="2" width="14" height="14" fill="#FFFFFF"/>
+                <rect x="-55" y="26" width="110" height="16" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
+                <text x="0" y="38" class="aruco-text gold-text" text-anchor="middle">TAG 0 (TL) • ORIGIN</text>
               </g>
 
-              <!-- Tunnel Portal Exit Indicator (Bottom) -->
-              <g id="portal-exit-badge" transform="translate(900, 745)">
-                <rect x="5" y="-14" width="80" height="28" rx="6" fill="#141A24" stroke="#FACC15" stroke-width="1.6"/>
-                <text x="45" y="4" class="portal-text" text-anchor="middle">TUNNEL EXIT ►</text>
+              <!-- Tag 1: Outer Top-Right Corner -->
+              <g id="aruco-1" transform="translate(1740, 50)">
+                <rect x="-22" y="-22" width="44" height="44" rx="4" fill="#000000" stroke="#00E5FF" stroke-width="2"/>
+                <rect x="-16" y="-16" width="14" height="14" fill="#FFFFFF"/>
+                <rect x="2" y="-16" width="14" height="14" fill="#FFFFFF"/>
+                <rect x="-16" y="2" width="14" height="14" fill="#000000"/>
+                <rect x="2" y="2" width="14" height="14" fill="#000000"/>
+                <rect x="-45" y="26" width="90" height="16" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
+                <text x="0" y="38" class="aruco-text" text-anchor="middle">TAG 1 (TR)</text>
               </g>
 
-              <!-- ArUco 0 (TM) Top Marker Badge -->
-              <g id="aruco-0" transform="translate(900, 42)">
-                <rect x="-24" y="-24" width="48" height="48" rx="5" fill="#000000" stroke="#38BDF8" stroke-width="2"/>
-                <rect x="-18" y="-18" width="16" height="16" fill="#FFFFFF"/>
-                <rect x="2" y="-18" width="16" height="16" fill="#000000"/>
-                <rect x="-18" y="2" width="16" height="16" fill="#000000"/>
-                <rect x="2" y="2" width="16" height="16" fill="#FFFFFF"/>
-                <rect x="-65" y="30" width="130" height="18" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
-                <text x="0" y="43" class="aruco-text gold-text" text-anchor="middle">★ ARUCO 0 (TM) • ORIGIN</text>
+              <!-- Tag 2: Outer Bottom-Right Corner -->
+              <g id="aruco-2" transform="translate(1740, 940)">
+                <rect x="-22" y="-22" width="44" height="44" rx="4" fill="#000000" stroke="#00E5FF" stroke-width="2"/>
+                <rect x="-16" y="-16" width="32" height="10" fill="#FFFFFF"/>
+                <rect x="-16" y="2" width="32" height="10" fill="#000000"/>
+                <rect x="-45" y="-34" width="90" height="16" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
+                <text x="0" y="-22" class="aruco-text" text-anchor="middle">TAG 2 (BR)</text>
               </g>
 
-              <!-- ArUco 2 (BM) Bottom Marker Badge (Badge Above Marker) -->
-              <g id="aruco-2" transform="translate(900, 935)">
-                <rect x="-24" y="-24" width="48" height="48" rx="5" fill="#000000" stroke="#38BDF8" stroke-width="2"/>
-                <rect x="-18" y="-18" width="16" height="16" fill="#000000"/>
-                <rect x="2" y="-18" width="16" height="16" fill="#FFFFFF"/>
-                <rect x="-18" y="2" width="16" height="16" fill="#FFFFFF"/>
-                <rect x="2" y="2" width="16" height="16" fill="#000000"/>
-                <rect x="-45" y="-38" width="90" height="18" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
-                <text x="0" y="-25" class="aruco-text" text-anchor="middle">ARUCO 2 (BM)</text>
+              <!-- Tag 3: Outer Bottom-Left Corner -->
+              <g id="aruco-3" transform="translate(60, 940)">
+                <rect x="-22" y="-22" width="44" height="44" rx="4" fill="#000000" stroke="#00E5FF" stroke-width="2"/>
+                <rect x="-16" y="-16" width="14" height="14" fill="#000000"/>
+                <rect x="2" y="-16" width="14" height="14" fill="#FFFFFF"/>
+                <rect x="-16" y="2" width="14" height="14" fill="#FFFFFF"/>
+                <rect x="2" y="2" width="14" height="14" fill="#000000"/>
+                <rect x="-45" y="-34" width="90" height="16" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
+                <text x="0" y="-22" class="aruco-text" text-anchor="middle">TAG 3 (BL)</text>
               </g>
-            </g>
-
-            <!-- ArUco 1 (TR) Top-Right Corner Marker (Badge Below Marker) -->
-            <g id="aruco-1" transform="translate(1730, 42)">
-              <rect x="-24" y="-24" width="48" height="48" rx="5" fill="#000000" stroke="#38BDF8" stroke-width="2"/>
-              <rect x="-18" y="-18" width="16" height="16" fill="#FFFFFF"/>
-              <rect x="2" y="-18" width="16" height="16" fill="#FFFFFF"/>
-              <rect x="-18" y="2" width="16" height="16" fill="#000000"/>
-              <rect x="2" y="2" width="16" height="16" fill="#000000"/>
-              <rect x="-45" y="30" width="90" height="18" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
-              <text x="0" y="43" class="aruco-text" text-anchor="middle">ARUCO 1 (TR)</text>
-            </g>
-
-            <!-- ArUco 3 (BR) Bottom-Right Corner Marker (Badge Above Marker) -->
-            <g id="aruco-3" transform="translate(1730, 935)">
-              <rect x="-24" y="-24" width="48" height="48" rx="5" fill="#000000" stroke="#38BDF8" stroke-width="2"/>
-              <rect x="-18" y="-18" width="36" height="12" fill="#FFFFFF"/>
-              <rect x="-18" y="4" width="36" height="12" fill="#000000"/>
-              <rect x="-45" y="-38" width="90" height="18" rx="3" fill="#091424" stroke="#1E293B" stroke-width="1"/>
-              <text x="0" y="-25" class="aruco-text" text-anchor="middle">ARUCO 3 (BR)</text>
             </g>
 
             <!-- ================= DYNAMIC MOTION TRAILS & CAR LAYER ================= -->
@@ -302,10 +201,10 @@
           <div class="footer-meta">
             <span>TRACK: <strong>18 × 10 FT (1800 × 1000 PX)</strong></span>
             <span>SCALE: <strong>100 PX/FT (328.1 PX/M)</strong></span>
-            <span>ORIGIN (0,0): <strong>TOP-LEFT OUTER TUNNEL</strong></span>
+            <span>HOMOGRAPHY: <strong>4 CORNER ARUCO TAGS (0, 1, 2, 3)</strong></span>
           </div>
           <div class="footer-hint">
-            <span class="live-blink-dot"></span> LIVE OVERHEAD RADAR PROJECTION
+            <span class="live-blink-dot"></span> LIVE FULL-TRACK RADAR PROJECTION
           </div>
         </div>
       </section>
