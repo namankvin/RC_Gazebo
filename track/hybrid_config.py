@@ -10,38 +10,41 @@ CAMERA_INDEX = int(os.getenv('CAMERA_INDEX', '0'))
 CAM_W = 1920
 CAM_H = 1080
 
-# Track canvas dimensions (1800 x 1000 px, representing 18 ft x 10 ft)
-W = 1800
-H = 1000
+# Sunlight & Anti-Glare Exposure Override (None = Auto-exposure; -5 to -8 = Bright Sunlight)
+CAMERA_EXPOSURE = os.getenv('CAMERA_EXPOSURE', None)
+
+# Track canvas dimensions (1900 x 1100 px, representing 19 ft x 11 ft)
+W = 1900
+H = 1100
 PX_PER_M = 100.0 / 0.3048
 
 # Physical marker coordinates in metres (Origin (0,0) is full-track Top-Left)
-# Track width: 18 ft (5.4864 m), Track height: 10 ft (3.048 m)
+# Track width: 19 ft (5.7912 m), Track height: 11 ft (3.3528 m)
 TAG_XY = {
     0: (0.0, 0.0),                     # Outer Top-Left Corner
-    1: (18.0 * 0.3048, 0.0),           # Outer Top-Right Corner
-    2: (18.0 * 0.3048, 10.0 * 0.3048), # Outer Bottom-Right Corner
-    3: (0.0, 10.0 * 0.3048)            # Outer Bottom-Left Corner
+    1: (19.0 * 0.3048, 0.0),           # Outer Top-Right Corner
+    2: (19.0 * 0.3048, 11.0 * 0.3048), # Outer Bottom-Right Corner
+    3: (0.0, 11.0 * 0.3048)            # Outer Bottom-Left Corner
 }
 
 TRACK_TAGS = [0, 1, 2, 3]
 
-# Calibrated robust HSV profiles (with high-saturation floor-rejection thresholds)
+# Calibrated robust HSV profiles (Live sampled across all track sectors)
 # CAR 1 = Crimson Red, CAR 2 = Royal Blue, CAR 3 = Vibrant Neon Orange
 CAR_CONFIGS = {
     'Car 1 Red': [
-        # Standard Red (lower hue band)
-        (np.array([0, 110, 80]), np.array([10, 255, 255])),
-        # Standard Red (upper hue wrap-around band)
-        (np.array([168, 110, 80]), np.array([179, 255, 255])),
+        # Standard Red (lower hue band wrap-around)
+        (np.array([0, 75, 115]), np.array([10, 255, 255])),
+        # Standard Red (upper hue band: sampled 172-177, S:114-220, V:180-255)
+        (np.array([166, 75, 115]), np.array([179, 255, 255])),
     ],
     'Car 2 Blue': [
-        # Royal / Electric Blue (S >= 110 strictly rejects white road glare)
-        (np.array([95, 110, 80]), np.array([125, 255, 255])),
+        # Royal / Electric Blue (sampled 106-112, S:106-143, V:127-249)
+        (np.array([97, 65, 80]), np.array([121, 255, 255])),
     ],
     'Car 3 Orange': [
-        # Vibrant Neon Orange (Hue 12-26: completely isolated from Red 0-10 and Green floor 40-75)
-        (np.array([12, 120, 95]), np.array([26, 255, 255])),
+        # Vibrant Neon Orange (Hue 12-26: completely isolated from Red 0-10 and Green floor)
+        (np.array([12, 110, 90]), np.array([26, 255, 255])),
     ]
 }
 
@@ -66,6 +69,17 @@ def camera(index=None):
     cap.set(cv2.CAP_PROP_FPS, 30)
     # Enable hardware automatic white balance for natural true-to-life colors
     cap.set(cv2.CAP_PROP_AUTO_WB, 1)
+
+    # Apply manual anti-sunlight exposure if configured
+    if CAMERA_EXPOSURE is not None:
+        try:
+            exp_val = float(CAMERA_EXPOSURE)
+            cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.25)  # 0.25 = manual mode in DirectShow
+            cap.set(cv2.CAP_PROP_EXPOSURE, exp_val)
+            print(f"[Camera] Applied anti-sunlight exposure: {exp_val}")
+        except Exception as e:
+            print(f"[Camera] Warning: could not set manual exposure: {e}")
+
     return cap
 
 def detector():

@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SmashKarts — All-Day Championship Leaderboard</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    :root {
+      --bg-dark: #070B14;
+      --card-bg: #0E1626;
+      --card-border: #1E2D48;
+      --accent-cyan: #00E5FF;
+      --accent-gold: #FACC15;
+      --accent-silver: #94A3B8;
+      --accent-bronze: #D97706;
+      --accent-green: #10B981;
+      --accent-red: #EF4444;
+      --text-main: #F8FAFC;
+      --text-muted: #94A3B8;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top App Header */
+    .lb-header {
+      background: rgba(14, 22, 38, 0.95);
+      border-bottom: 1px solid var(--card-border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .lb-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .lb-logo-icon {
+      font-size: 26px;
+    }
+
+    .lb-title-wrap h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 1.5px;
+      color: #FFFFFF;
+      font-weight: 800;
+    }
+
+    .lb-subtitle {
+      font-size: 11px;
+      color: var(--accent-cyan);
+      letter-spacing: 1px;
+      font-weight: 600;
+    }
+
+    .lb-nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-nav {
+      background: #1E2D48;
+      color: #FFFFFF;
+      border: 1px solid #334A70;
+      padding: 8px 16px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s;
+    }
+
+    .btn-nav:hover {
+      background: var(--accent-cyan);
+      color: #000000;
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.4);
+    }
+
+    .btn-danger-ghost {
+      background: transparent;
+      color: #EF4444;
+      border: 1px solid #7F1D1D;
+    }
+    .btn-danger-ghost:hover {
+      background: #DC2626;
+      color: #FFFFFF;
+      border-color: #DC2626;
+    }
+
+    /* Main Container */
+    .lb-container {
+      max-width: 1400px;
+      margin: 24px auto;
+      padding: 0 20px;
+      width: 100%;
+      box-sizing: border-box;
+      flex: 1;
+    }
+
+    /* Hero Stats Bar */
+    .hero-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stat-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 3px;
+      background: var(--card-border);
+    }
+    .stat-card.accent-gold::before { background: var(--accent-gold); }
+    .stat-card.accent-cyan::before { background: var(--accent-cyan); }
+    .stat-card.accent-green::before { background: var(--accent-green); }
+
+    .stat-label {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-size: 26px;
+      font-weight: 900;
+      color: #FFFFFF;
+      font-family: "Consolas", monospace;
+    }
+
+    .stat-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Search & Filter Controls */
+    .filter-bar {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .search-box {
+      flex: 1;
+      min-width: 260px;
+      position: relative;
+    }
+
+    .search-input {
+      width: 100%;
+      background: #070B14;
+      border: 1px solid var(--card-border);
+      color: #FFFFFF;
+      padding: 10px 16px 10px 38px;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+      box-sizing: border-box;
+      transition: border-color 0.2s;
+    }
+
+    .search-input:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.25);
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .filter-pills {
+      display: flex;
+      gap: 8px;
+    }
+
+    .pill-btn {
+      background: #162032;
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .pill-btn.active, .pill-btn:hover {
+      background: var(--accent-cyan);
+      color: #000000;
+      border-color: var(--accent-cyan);
+      font-weight: 800;
+    }
+
+    /* Leaderboard Table Card */
+    .table-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .lb-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    .lb-table th {
+      background: #111B2C;
+      color: var(--text-muted);
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      font-weight: 700;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--card-border);
+    }
+
+    .lb-table td {
+      padding: 14px 18px;
+      border-bottom: 1px solid #162238;
+      font-size: 13px;
+      color: #E2E8F0;
+      vertical-align: middle;
+    }
+
+    .lb-table tr:hover td {
+      background: #131E33;
+    }
+
+    /* Rank Badges */
+    .rank-cell {
+      font-weight: 900;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rank-badge-p1 {
+      background: linear-gradient(135deg, #F59E0B, #D97706);
+      color: #000000;
+      padding: 4px 10px;
+      border-radius: 6px;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.5);
+    }
+    .rank-badge-p2 {
+      background: linear-gradient(135deg, #CBD5E1, #94A3B8);
+      color: #000000;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .rank-badge-p3 {
+      background: linear-gradient(135deg, #B45309, #78350F);
+      color: #FFFFFF;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .rank-badge-other {
+      color: var(--text-muted);
+      font-family: monospace;
+      padding-left: 6px;
+    }
+
+    .driver-name {
+      font-weight: 800;
+      font-size: 14px;
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .car-tag {
+      font-size: 10px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .time-val {
+      font-family: "Consolas", "Courier New", monospace;
+      font-weight: 800;
+      font-size: 14px;
+      color: #FACC15;
+    }
+
+    .best-lap-val {
+      font-family: "Consolas", monospace;
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    .gap-val {
+      font-family: "Consolas", monospace;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .gap-val.leader {
+      color: var(--accent-green);
+      font-weight: 800;
+    }
+
+    .date-val {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* Empty state */
+    .empty-state {
+      padding: 60px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+    .empty-state h3 {
+      color: #FFFFFF;
+      margin-bottom: 6px;
+      font-size: 18px;
+    }
+
+    /* Footer meta */
+    .lb-footer {
+      border-top: 1px solid var(--card-border);
+      padding: 16px 28px;
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Navigation Header -->
+  <header class="lb-header">
+    <div class="lb-brand">
+      <span class="lb-logo-icon">🏆</span>
+      <div class="lb-title-wrap">
+        <h1>ALL-DAY CHAMPIONSHIP LEADERBOARD</h1>
+        <div class="lb-subtitle" id="db-backend-badge">LIVE DATABASE • PERSISTENT TIMINGS</div>
+      </div>
+    </div>
+    <div class="lb-nav-actions">
+      <a href="index.html" class="btn-nav">
+        <span>🏁</span> LIVE RACE RADAR
+      </a>
+      <button id="btn-export-csv" class="btn-nav" title="Download Results as CSV">
+        <span>📥</span> EXPORT CSV
+      </button>
+      <button id="btn-clear-db" class="btn-nav btn-danger-ghost" title="Reset All-Day Leaderboard">
+        <span>🗑️</span> RESET
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Leaderboard Body -->
+  <main class="lb-container">
+
+    <!-- Top Hero Metric Cards -->
+    <div class="hero-stats-grid">
+      <div class="stat-card accent-cyan">
+        <span class="stat-label">TOTAL RACERS COMPLETED</span>
+        <span class="stat-value" id="stat-total-racers">0</span>
+        <span class="stat-sub">Across All Event Rounds</span>
+      </div>
+      <div class="stat-card accent-gold">
+        <span class="stat-label">FASTEST RACE TIME (P1)</span>
+        <span class="stat-value" id="stat-fastest-race">--:--.---</span>
+        <span class="stat-sub" id="stat-fastest-race-driver">No races logged yet</span>
+      </div>
+      <div class="stat-card accent-green">
+        <span class="stat-label">RECORD SINGLE LAP TIME</span>
+        <span class="stat-value" id="stat-fastest-lap">--:--.---</span>
+        <span class="stat-sub" id="stat-fastest-lap-driver">No record yet</span>
+      </div>
+    </div>
+
+    <!-- Filter & Search Controls -->
+    <div class="filter-bar">
+      <div class="search-box">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="search-input" class="search-input" placeholder="Search driver name..." spellcheck="false" />
+      </div>
+
+      <div class="filter-pills" id="lap-filter-container">
+        <button class="pill-btn active" data-laps="all">ALL LAPS</button>
+        <button class="pill-btn" data-laps="3">3 LAPS</button>
+        <button class="pill-btn" data-laps="5">5 LAPS</button>
+        <button class="pill-btn" data-laps="10">10 LAPS</button>
+      </div>
+    </div>
+
+    <!-- The Leaderboard Table -->
+    <div class="table-card">
+      <table class="lb-table">
+        <thead>
+          <tr>
+            <th style="width: 80px;">RANK</th>
+            <th>DRIVER</th>
+            <th>KART</th>
+            <th>LAPS</th>
+            <th>TOTAL TIME</th>
+            <th>BEST LAP</th>
+            <th>GAP TO P1</th>
+            <th>TIMESTAMP</th>
+          </tr>
+        </thead>
+        <tbody id="leaderboard-tbody">
+          <tr>
+            <td colspan="8" class="empty-state">
+              <h3>Loading Leaderboard...</h3>
+              <p>Fetching all-day race records from the database.</p>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </main>
+
+  <footer class="lb-footer">
+    <span>SMASHKARTS EVENT TIMING SYSTEM • 19 × 11 FT CIRCUIT</span>
+    <span>HIGH PRECISION CLOCK • ACCURACY ± 0.001s</span>
+  </footer>
+
+  <script>
+    let currentFilterLaps = "all";
+    let currentSearch = "";
+    let allRecords = [];
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/stats');
+        if (!res.ok) return;
+        const stats = await res.json();
+        
+        document.getElementById('stat-total-racers').textContent = stats.total_racers || 0;
+        
+        if (stats.fastest_race) {
+          document.getElementById('stat-fastest-race').textContent = stats.fastest_race.total_time_str;
+          document.getElementById('stat-fastest-race-driver').textContent = `Driver: ${stats.fastest_race.player_name}`;
+        }
+        
+        if (stats.fastest_lap) {
+          document.getElementById('stat-fastest-lap').textContent = stats.fastest_lap.best_lap_str;
+          document.getElementById('stat-fastest-lap-driver').textContent = `Driver: ${stats.fastest_lap.player_name}`;
+        }
+
+        if (stats.db_backend) {
+          document.getElementById('db-backend-badge').textContent = `DATABASE: ${stats.db_backend.toUpperCase()}`;
+        }
+      } catch (err) {
+        console.warn("Could not load stats:", err);
+      }
+    }
+
+    async function loadLeaderboard() {
+      try {
+        let url = '/api/leaderboard?';
+        if (currentSearch) url += `q=${encodeURIComponent(currentSearch)}&`;
+        if (currentFilterLaps !== "all") url += `laps=${encodeURIComponent(currentFilterLaps)}&`;
+
+        const res = await fetch(url);
+        if (!res.ok) return;
+        allRecords = await res.json();
+        renderTable(allRecords);
+      } catch (err) {
+        console.warn("Could not load leaderboard:", err);
+      }
+    }
+
+    function renderTable(records) {
+      const tbody = document.getElementById('leaderboard-tbody');
+      if (!records || records.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="empty-state">
+              <h3>No Racers Found</h3>
+              <p>${currentSearch ? 'No drivers matching "' + currentSearch + '"' : 'No completed races have been logged yet today. Start a race on the Radar page!'}</p>
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      const p1Time = records[0].total_time_sec;
+      let html = "";
+
+      records.forEach((r, idx) => {
+        const rank = idx + 1;
+        let rankBadge = `<span class="rank-badge-other">#${rank}</span>`;
+        if (rank === 1) rankBadge = `<span class="rank-badge-p1">👑 P1</span>`;
+        else if (rank === 2) rankBadge = `<span class="rank-badge-p2">🥈 P2</span>`;
+        else if (rank === 3) rankBadge = `<span class="rank-badge-p3">🥉 P3</span>`;
+
+        let gapStr = `<span class="gap-val leader">LEADER</span>`;
+        if (rank > 1) {
+          const diff = (r.total_time_sec - p1Time).toFixed(3);
+          gapStr = `<span class="gap-val">+${diff}s</span>`;
+        }
+
+        const carCol = r.car_color || (r.car_name.includes("Red") ? "#EF4444" : "#3B82F6");
+        const carBadge = `<span class="car-tag" style="background:${carCol}22; color:${carCol}; border:1px solid ${carCol}66;">${r.car_name}</span>`;
+
+        html += `
+          <tr>
+            <td class="rank-cell">${rankBadge}</td>
+            <td><span class="driver-name">${escapeHtml(r.player_name)}</span></td>
+            <td>${carBadge}</td>
+            <td><strong style="color:#FFFFFF;">${r.target_laps} Laps</strong></td>
+            <td><span class="time-val">${r.total_time_str}</span></td>
+            <td><span class="best-lap-val">${r.best_lap_str || '--:--.---'}</span></td>
+            <td>${gapStr}</td>
+            <td><span class="date-val">${r.date_str || ''}</span></td>
+          </tr>
+        `;
+      });
+
+      tbody.innerHTML = html;
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Search input listener (debounced)
+    let searchTimeout = null;
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        currentSearch = e.target.value.trim();
+        loadLeaderboard();
+      }, 200);
+    });
+
+    // Lap filter button listeners
+    document.getElementById('lap-filter-container').addEventListener('click', (e) => {
+      const btn = e.target.closest('.pill-btn');
+      if (!btn) return;
+      document.querySelectorAll('#lap-filter-container .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentFilterLaps = btn.getAttribute('data-laps');
+      loadLeaderboard();
+    });
+
+    // Export CSV
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      if (!allRecords || allRecords.length === 0) {
+        alert("No records to export.");
+        return;
+      }
+      let csv = "Rank,Driver,Kart,Target Laps,Total Time,Best Lap Time,Date\n";
+      allRecords.forEach((r, idx) => {
+        csv += `${idx + 1},"${r.player_name.replace(/"/g, '""')}","${r.car_name}",${r.target_laps},"${r.total_time_str}","${r.best_lap_str || ''}","${r.date_str}"\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `smashkarts_leaderboard_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Clear Database
+    document.getElementById('btn-clear-db').addEventListener('click', async () => {
+      if (confirm("⚠️ ARE YOU SURE?\nThis will clear all race results for the day!")) {
+        const res = await fetch('/api/clear-leaderboard', { method: 'POST' });
+        if (res.ok) {
+          loadStats();
+          loadLeaderboard();
+        }
+      }
+    });
+
+    // Auto-refresh every 3 seconds so screen updates live on TV / projector
+    loadStats();
+    loadLeaderboard();
+    setInterval(() => {
+      loadStats();
+      loadLeaderboard();
+    }, 3000);
+  </script>
+</body>
+</html>
+

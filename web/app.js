@@ -1,6 +1,6 @@
 /**
  * SMASHKARTS LIVE FULL-TRACK RACING RADAR & LEADERBOARD
- * High-performance 60 FPS Real-Time Telemetry & Dynamic Calibration Sync
+ * High-performance 60 FPS Real-Time Telemetry, 2-Car Race Control & Championship DB Sync
  */
 
 // Track Geometry loaded and updated dynamically from track/track_geometry.json
@@ -10,12 +10,10 @@ let TRACK_DATA = {
   finish_line: { x: 1446.0, y: 841.0 }
 };
 
-// Initial Definitions for the 3 Competitor Cars
+// Two Competitor Cars Racing Head-to-Head
 const CAR_DEFS = {
-  "Car 1 Red": { id: 1, name: "Car 1 Red", short: "RED", color: "#EF4444", glow: "rgba(239,68,68,0.7)" },
-  "Car 2 Blue": { id: 2, name: "Car 2 Blue", short: "BLU", color: "#3B82F6", glow: "rgba(59,130,246,0.7)" },
-  "Car 3 Orange": { id: 3, name: "Car 3 Orange", short: "ORN", color: "#FF7300", glow: "rgba(255,115,0,0.7)" },
-  "Car 3 Green": { id: 3, name: "Car 3 Orange", short: "ORN", color: "#FF7300", glow: "rgba(255,115,0,0.7)" }
+  "Car 1 Red": { id: 1, name: "Car 1 Red", short: "RED", color: "#EF4444", glow: "rgba(239,68,68,0.7)", defaultPlayer: "Player 1" },
+  "Car 2 Blue": { id: 2, name: "Car 2 Blue", short: "BLU", color: "#3B82F6", glow: "rgba(59,130,246,0.7)", defaultPlayer: "Player 2" }
 };
 
 class LiveRaceRadarApp {
@@ -24,25 +22,31 @@ class LiveRaceRadarApp {
     this.packetCount = 0;
     this.fpsCount = 0;
     this.fpsLastTime = performance.now();
-    this.sessionStartTime = Date.now();
     this.selectedCar = "Car 1 Red";
+
+    // Race Control State
+    this.raceState = "READY"; // "READY", "RACING", "FINISHED"
+    this.targetLaps = 3;
+    this.raceStartTime = null;
+    this.raceElapsedSec = 0.0;
 
     this.showCenterline = true;
     this.showRedPoints = true;
     this.showTags = true;
     this.showTrails = true;
     this.demoMode = false;
-    this.demoAnimFrame = null;
     this.lastHighlightedIdx = null;
 
     this.lastGeometryJSON = "";
     this.centerlinePoints = [];
 
-    // Active car states with interpolation buffers
+    // Active car states with interpolation buffers & persistent player names
     this.cars = {};
     for (const [name, def] of Object.entries(CAR_DEFS)) {
+      const savedName = localStorage.getItem(`smash_driver_${def.id}`) || def.defaultPlayer;
       this.cars[name] = {
         ...def,
+        playerName: savedName,
         status: "NOT_DETECTED",
         lap: 0,
         progress: 0.0,
@@ -60,6 +64,9 @@ class LiveRaceRadarApp {
         lastUpdate: Date.now(),
         bestLapTime: null,
         lapStartTime: Date.now(),
+        finished: false,
+        finishTimeSec: null,
+        finishTimeStr: null,
         trail: []
       };
     }
@@ -78,8 +85,17 @@ class LiveRaceRadarApp {
     // Start 60 FPS Render Loop
     requestAnimationFrame(this.renderLoop.bind(this));
 
-    // Session Clock Timer
-    setInterval(this.updateSessionClock.bind(this), 100);
+    // Race Clock Timer (100ms updates)
+    setInterval(this.updateSessionClock.bind(this), 33);
+  }
+
+  formatTimeMs(seconds) {
+    if (seconds == null || seconds < 0) return "00:00.000";
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    const sInt = Math.floor(s);
+    const ms = Math.floor((s - sInt) * 1000);
+    return `${String(m).padStart(2, "0")}:${String(sInt).padStart(2, "0")}.${String(ms).padStart(3, "0")}`;
   }
 
   parseCenterline(pathStr) {
@@ -145,7 +161,7 @@ class LiveRaceRadarApp {
     let bestIdx = 0;
     let minSq = Infinity;
 
-    // 1. Local temporal window search (smooth continuous forward progress)
+    // 1. Local temporal window search
     if (prevIdx !== null && prevIdx >= 0) {
       const windowStart = (prevIdx - 15 + N) % N;
       const windowEnd = (prevIdx + 50) % N;
@@ -170,7 +186,7 @@ class LiveRaceRadarApp {
       }
     }
 
-    // 2. Global search: find absolute nearest point across entire circuit
+    // 2. Global search: find absolute nearest point
     minSq = Infinity;
     for (let i = 0; i < N; i++) {
       const p = pts[i];
@@ -204,25 +220,66 @@ class LiveRaceRadarApp {
       leaderboardContainer: document.getElementById("leaderboard-container"),
       carsLayer: document.getElementById("cars-layer"),
       trailsLayer: document.getElementById("motion-trails-layer"),
-      telemetryCarBadge: document.getElementById("telemetry-car-badge"),
-      gSpeed: document.getElementById("g-speed"),
-      gSpeedKmh: document.getElementById("g-speed-kmh"),
-      gHeading: document.getElementById("g-heading"),
-      gHeadingRad: document.getElementById("g-heading-rad"),
-      gOmega: document.getElementById("g-omega"),
-      gCoordsM: document.getElementById("g-coords-m"),
-      gCoordsPx: document.getElementById("g-coords-px"),
       liveRoad: document.getElementById("live-road"),
+      liveRoadGlow: document.getElementById("live-road-glow"),
       centerlineLive: document.getElementById("track-centerline"),
       centerlinePointsLayer: document.getElementById("centerline-points-layer"),
       finishLineGroup: document.getElementById("finish-line-group"),
-      trackSyncBadge: document.getElementById("track-sync-badge")
+      trackSyncBadge: document.getElementById("track-sync-badge"),
+      btnStartRace: document.getElementById("btn-start-race"),
+      btnResetRace: document.getElementById("btn-reset-race"),
+      targetLapsSelect: document.getElementById("target-laps-select"),
+      raceStatusTag: document.getElementById("race-status-tag"),
+
+      // Persistent Cards & Driver Inputs
+      cardCar1: document.getElementById("card-car-1"),
+      cardCar2: document.getElementById("card-car-2"),
+      driverInput1: document.getElementById("driver-input-1"),
+      driverInput2: document.getElementById("driver-input-2"),
+      c1Rank: document.getElementById("c1-rank"),
+      c2Rank: document.getElementById("c2-rank"),
+      c1StatusWrap: document.getElementById("c1-status-wrap"),
+      c2StatusWrap: document.getElementById("c2-status-wrap"),
+      c1Bar: document.getElementById("c1-bar"),
+      c2Bar: document.getElementById("c2-bar"),
+      c1Lap: document.getElementById("c1-lap"),
+      c2Lap: document.getElementById("c2-lap"),
+      c1Prog: document.getElementById("c1-prog"),
+      c2Prog: document.getElementById("c2-prog"),
+      c1Speed: document.getElementById("c1-speed"),
+      c2Speed: document.getElementById("c2-speed"),
+      c1Gap: document.getElementById("c1-gap"),
+      c2Gap: document.getElementById("c2-gap"),
+
+      // Dual Telemetry Feeds Elements
+      teleColRed: document.querySelector(".car-telemetry-col.col-red"),
+      teleColBlue: document.querySelector(".car-telemetry-col.col-blue"),
+      c1TeleName: document.getElementById("c1-tele-name"),
+      c1TeleSpeed: document.getElementById("c1-tele-speed"),
+      c1TeleKmh: document.getElementById("c1-tele-kmh"),
+      c1TeleHeading: document.getElementById("c1-tele-heading"),
+      c1TeleHeadingRad: document.getElementById("c1-tele-heading-rad"),
+      c1TeleOmega: document.getElementById("c1-tele-omega"),
+      c1TeleCoordsM: document.getElementById("c1-tele-coords-m"),
+      c1TeleCoordsPx: document.getElementById("c1-tele-coords-px"),
+
+      c2TeleName: document.getElementById("c2-tele-name"),
+      c2TeleSpeed: document.getElementById("c2-tele-speed"),
+      c2TeleKmh: document.getElementById("c2-tele-kmh"),
+      c2TeleHeading: document.getElementById("c2-tele-heading"),
+      c2TeleHeadingRad: document.getElementById("c2-tele-heading-rad"),
+      c2TeleOmega: document.getElementById("c2-tele-omega"),
+      c2TeleCoordsM: document.getElementById("c2-tele-coords-m"),
+      c2TeleCoordsPx: document.getElementById("c2-tele-coords-px")
     };
   }
 
   initSVGPaths() {
     if (this.dom.liveRoad && TRACK_DATA.road_path) {
       this.dom.liveRoad.setAttribute("d", TRACK_DATA.road_path);
+    }
+    if (this.dom.liveRoadGlow && TRACK_DATA.road_path) {
+      this.dom.liveRoadGlow.setAttribute("d", TRACK_DATA.road_path);
     }
     if (this.dom.centerlineLive && TRACK_DATA.centerline_path) {
       this.dom.centerlineLive.setAttribute("d", TRACK_DATA.centerline_path);
@@ -360,43 +417,221 @@ class LiveRaceRadarApp {
       btnTrails.addEventListener("click", (e) => {
         this.showTrails = !this.showTrails;
         e.target.classList.toggle("active", this.showTrails);
-        if (!this.showTrails && this.dom.trailsLayer) {
-          this.dom.trailsLayer.innerHTML = "";
+        if (this.dom.trailsLayer) {
+          this.dom.trailsLayer.style.display = this.showTrails ? "block" : "none";
         }
+      });
+    }
+
+    // Race Control Listeners
+    if (this.dom.targetLapsSelect) {
+      this.dom.targetLapsSelect.addEventListener("change", (e) => {
+        this.targetLaps = parseInt(e.target.value) || 3;
+        console.log(`[Race Control] Target laps set to: ${this.targetLaps}`);
+        this.updateLeaderboardUI();
+      });
+    }
+
+    if (this.dom.btnStartRace) {
+      this.dom.btnStartRace.addEventListener("click", () => {
+        this.handleStartRaceClick();
+      });
+    }
+
+    if (this.dom.btnResetRace) {
+      this.dom.btnResetRace.addEventListener("click", () => {
+        this.resetRace();
+      });
+    }
+
+    // Editable Driver Names Listeners (Permanent inputs, focus never lost)
+    if (this.dom.driverInput1) {
+      this.dom.driverInput1.value = this.cars["Car 1 Red"].playerName;
+      this.dom.driverInput1.addEventListener("input", (e) => {
+        this.updateDriverName("Car 1 Red", e.target.value);
+      });
+    }
+
+    if (this.dom.driverInput2) {
+      this.dom.driverInput2.value = this.cars["Car 2 Blue"].playerName;
+      this.dom.driverInput2.addEventListener("input", (e) => {
+        this.updateDriverName("Car 2 Blue", e.target.value);
       });
     }
   }
 
-  // ================= WEBSOCKET & TELEMETRY =================
-  connectWebSocket(url) {
-    if (this.demoMode) this.toggleDemoMode();
-    if (this.ws) {
-      try { this.ws.close(); } catch (e) {}
+  // ================= RACE CONTROL ENGINE =================
+  handleStartRaceClick() {
+    if (this.raceState === "RACING") {
+      // Manual stop
+      this.raceState = "FINISHED";
+      if (this.dom.raceStatusTag) {
+        this.dom.raceStatusTag.textContent = "STOPPED";
+        this.dom.raceStatusTag.style.background = "#F59E0B";
+      }
+      if (this.dom.btnStartRace) {
+        this.dom.btnStartRace.textContent = "▶ START RACE";
+        this.dom.btnStartRace.classList.remove("racing");
+      }
+    } else {
+      // Start fresh race
+      this.startRace();
+    }
+  }
+
+  startRace() {
+    if (this.dom.targetLapsSelect) {
+      this.targetLaps = parseInt(this.dom.targetLapsSelect.value) || 3;
     }
 
-    let wsUrl = url;
-    if (wsUrl.startsWith("http://")) wsUrl = "ws://" + wsUrl.substring(7);
-    if (wsUrl.startsWith("https://")) wsUrl = "wss://" + wsUrl.substring(8);
-    if (!wsUrl.startsWith("ws://") && !wsUrl.startsWith("wss://")) {
-      wsUrl = "ws://" + wsUrl;
+    this.raceStartTime = Date.now();
+    this.raceState = "RACING";
+    this.raceElapsedSec = 0.0;
+
+    // Reset both competitor cars
+    for (const car of Object.values(this.cars)) {
+      car.lap = 0;
+      car.progress = 0.0;
+      car.bestLapTime = null;
+      car.lapStartTime = this.raceStartTime;
+      car.finished = false;
+      car.finishTimeSec = null;
+      car.finishTimeStr = null;
+      car.trail = [];
+    }
+
+    if (this.dom.btnStartRace) {
+      this.dom.btnStartRace.textContent = "■ STOP RACE";
+      this.dom.btnStartRace.classList.add("racing");
+    }
+
+    if (this.dom.raceStatusTag) {
+      this.dom.raceStatusTag.textContent = "RACING";
+      this.dom.raceStatusTag.style.background = "#10B981";
+      this.dom.raceStatusTag.style.color = "#000000";
+    }
+
+    console.log(`[Race Control] RACE STARTED! Target Laps: ${this.targetLaps}`);
+    this.updateLeaderboardUI();
+  }
+
+  resetRace() {
+    this.raceState = "READY";
+    this.raceStartTime = null;
+    this.raceElapsedSec = 0.0;
+
+    for (const car of Object.values(this.cars)) {
+      car.lap = 0;
+      car.progress = 0.0;
+      car.bestLapTime = null;
+      car.lapStartTime = Date.now();
+      car.finished = false;
+      car.finishTimeSec = null;
+      car.finishTimeStr = null;
+      car.trail = [];
+    }
+
+    if (this.dom.btnStartRace) {
+      this.dom.btnStartRace.textContent = "▶ START RACE";
+      this.dom.btnStartRace.classList.remove("racing");
+    }
+
+    if (this.dom.raceStatusTag) {
+      this.dom.raceStatusTag.textContent = "READY";
+      this.dom.raceStatusTag.style.background = "#DC2626";
+      this.dom.raceStatusTag.style.color = "#FFFFFF";
+    }
+
+    if (this.dom.raceClock) {
+      this.dom.raceClock.textContent = "00:00.000";
+    }
+
+    console.log("[Race Control] Race reset to READY.");
+    this.updateLeaderboardUI();
+  }
+
+  updateDriverName(carName, newName) {
+    if (this.cars[carName]) {
+      const trimmed = newName.trim() || this.cars[carName].defaultPlayer;
+      this.cars[carName].playerName = trimmed;
+      localStorage.setItem(`smash_driver_${this.cars[carName].id}`, trimmed);
+      if (carName === "Car 1 Red" && this.dom.c1TeleName) {
+        this.dom.c1TeleName.textContent = trimmed;
+      } else if (carName === "Car 2 Blue" && this.dom.c2TeleName) {
+        this.dom.c2TeleName.textContent = trimmed;
+      }
+      console.log(`[Driver Name Updated] ${carName} -> ${trimmed}`);
+    }
+  }
+
+  async saveRaceRecord(car) {
+    try {
+      const payload = {
+        player_name: car.playerName,
+        car_name: car.name,
+        car_color: car.color,
+        target_laps: this.targetLaps,
+        total_time_sec: car.finishTimeSec,
+        best_lap_sec: car.bestLapTime
+      };
+
+      const res = await fetch('/api/leaderboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      console.log(`[Leaderboard API] Saved finish record for ${car.playerName}:`, data);
+    } catch (err) {
+      console.warn("Could not save race record to API:", err);
+    }
+
+    // Check if both 2 competing cars have completed the race
+    const competitors = Object.values(this.cars);
+    const allFinished = competitors.every(c => c.finished || c.status === "NOT_DETECTED");
+    if (allFinished) {
+      this.raceState = "FINISHED";
+      if (this.dom.raceStatusTag) {
+        this.dom.raceStatusTag.textContent = "FINISHED";
+        this.dom.raceStatusTag.style.background = "#FACC15";
+        this.dom.raceStatusTag.style.color = "#000000";
+      }
+      if (this.dom.btnStartRace) {
+        this.dom.btnStartRace.textContent = "▶ NEW RACE";
+        this.dom.btnStartRace.classList.remove("racing");
+      }
+    }
+  }
+
+  updateSessionClock() {
+    if (this.raceState === "RACING" && this.raceStartTime) {
+      this.raceElapsedSec = (Date.now() - this.raceStartTime) / 1000;
+      if (this.dom.raceClock) {
+        this.dom.raceClock.textContent = this.formatTimeMs(this.raceElapsedSec);
+      }
+    }
+  }
+
+  connectWebSocket(url) {
+    if (this.ws) {
+      try { this.ws.close(); } catch (e) {}
     }
 
     this.updateWSStatus("CONNECTING...", "connecting");
 
     try {
-      this.ws = new WebSocket(wsUrl);
+      this.ws = new WebSocket(url);
 
       this.ws.onopen = () => {
-        this.updateWSStatus("WS CONNECTED (0ms)", "live");
-        this.loadLiveGeometry(true);
+        this.updateWSStatus("LIVE 60 FPS", "connected");
       };
 
       this.ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
           this.handleTelemetryData(data);
-        } catch (err) {
-          console.warn("JSON parse error:", err);
+        } catch (e) {
+          // ignore non-json
         }
       };
 
@@ -450,7 +685,9 @@ class LiveRaceRadarApp {
     car.y_m = Number(pkt.y_m || 0.0);
 
     const newLap = Number(pkt.lap || 0);
-    if (newLap > car.lap) {
+
+    // Lap crossing logic
+    if (newLap > car.lap && !car.finished) {
       const now = Date.now();
       const lapTime = (now - car.lapStartTime) / 1000;
       if (!car.bestLapTime || lapTime < car.bestLapTime) {
@@ -458,7 +695,16 @@ class LiveRaceRadarApp {
       }
       car.lapStartTime = now;
       car.lap = newLap;
+
+      // Check if target laps completed
+      if (this.raceState === "RACING" && car.lap >= this.targetLaps) {
+        car.finished = true;
+        car.finishTimeSec = (now - this.raceStartTime) / 1000;
+        car.finishTimeStr = this.formatTimeMs(car.finishTimeSec);
+        this.saveRaceRecord(car);
+      }
     }
+
     car.progress = Math.min(100.0, Math.max(0.0, Number(pkt.progress || 0.0)));
 
     if (pkt.x_px != null && pkt.y_px != null) {
@@ -466,8 +712,8 @@ class LiveRaceRadarApp {
       const rawY = Number(pkt.y_px);
       const snapped = this.snapToCenterline(rawX, rawY, car.centerlineIdx);
 
-      car.target_x = Math.max(20, Math.min(1780, snapped.x));
-      car.target_y = Math.max(20, Math.min(980, snapped.y));
+      car.target_x = Math.max(20, Math.min(1880, snapped.x));
+      car.target_y = Math.max(20, Math.min(1080, snapped.y));
       car.target_theta = snapped.theta;
       car.centerlineIdx = snapped.idx;
 
@@ -578,42 +824,36 @@ class LiveRaceRadarApp {
             <rect x="7" y="9.5" width="10" height="4.5" rx="1.5" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
             <rect x="9" y="10.8" width="6" height="2" rx="0.5" fill="#94A3B8"/>
             <!-- Rear Left Tire -->
-            <rect x="-18" y="-15" width="13" height="5.5" rx="1.8" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
-            <rect x="-15" y="-13.8" width="7" height="3" rx="0.5" fill="#94A3B8"/>
+            <rect x="-16" y="-15" width="11" height="5.5" rx="1.5" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
+            <rect x="-14" y="-13.8" width="7" height="2.5" rx="0.5" fill="#CBD5E1"/>
             <!-- Rear Right Tire -->
-            <rect x="-18" y="9.5" width="13" height="5.5" rx="1.8" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
-            <rect x="-15" y="10.8" width="7" height="3" rx="0.5" fill="#94A3B8"/>
+            <rect x="-16" y="9.5" width="11" height="5.5" rx="1.5" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
+            <rect x="-14" y="10.8" width="7" height="2.5" rx="0.5" fill="#CBD5E1"/>
 
-            <!-- Front Splitter Wing -->
-            <rect x="14" y="-13" width="3.5" height="26" rx="1" fill="#090D16" stroke="#334155" stroke-width="0.8"/>
+            <!-- Aerodynamic Chassis -->
+            <path d="M 18,0 L 11,-4.5 L 4,-6 L -10,-7.5 L -16,-6 L -17,0 L -16,6 L -10,7.5 L 4,6 L 11,4.5 Z" fill="${car.color}" stroke="#FFFFFF" stroke-width="1.2"/>
 
-            <!-- Sculpted Body Shell -->
-            <path d="M 20,0 L 14,-4.5 L 5,-6.5 L -8,-7.5 L -18,-6.5 L -18,6.5 L -8,7.5 L 5,6.5 L 14,4.5 Z" fill="${car.color}" stroke="#FFFFFF" stroke-width="1.3"/>
-            <path d="M 19,0 L 13,-1.2 L -17,-1.5 L -17,1.5 L 13,1.2 Z" fill="#FFFFFF" opacity="0.45"/>
-
-            <!-- Cockpit & Driver Helmet -->
-            <ellipse cx="-2" cy="0" rx="7" ry="4" fill="#050811" stroke="#334155" stroke-width="1"/>
-            <circle cx="-1.5" cy="0" r="3.2" fill="#FFFFFF" stroke="#0F172A" stroke-width="0.8"/>
-            <path d="M -0.5,-2 L 1.6,-1.2 L 1.6,1.2 L -0.5,2 Z" fill="#0284C7"/>
-
-            <!-- Car Number -->
-            <circle cx="9.5" cy="0" r="3.6" fill="#090D16" stroke="#FFFFFF" stroke-width="0.8"/>
-            <text x="9.5" y="2.7" font-family="'JetBrains Mono', monospace" font-size="7" font-weight="900" text-anchor="middle" fill="#FFFFFF">${car.id}</text>
+            <!-- Cockpit Canopy Glass -->
+            <path d="M 4,0 L -1,-3 L -7,-3.5 L -11,-2 L -11,2 L -7,3.5 L -1,3 Z" fill="#020617" stroke="#38BDF8" stroke-width="0.8"/>
+            <ellipse cx="-4" cy="0" rx="3" ry="1.8" fill="#F8FAFC" opacity="0.9"/>
 
             <!-- Rear High-Downforce Wing -->
-            <rect x="-23" y="-13.5" width="4.5" height="27" rx="1" fill="#090D16" stroke="${car.color}" stroke-width="1.2"/>
-            <circle cx="16" cy="-2.8" r="1.3" fill="#FFFFFF"/>
-            <circle cx="16" cy="2.8" r="1.3" fill="#FFFFFF"/>
+            <rect x="-18" y="-12.5" width="4.5" height="25" rx="1" fill="#090D16" stroke="#475569" stroke-width="0.8"/>
+            <!-- Front Nose Splitter -->
+            <path d="M 17,-8 L 22,-9 L 22,9 L 17,8 Z" fill="#0F172A" stroke="#334155" stroke-width="0.7"/>
+
+            <!-- Dual Headlights -->
+            <circle cx="17" cy="-3.8" r="1.4" fill="#FFFFFF"/>
+            <circle cx="17" cy="3.8" r="1.4" fill="#FFFFFF"/>
           </g>
 
-          <!-- Car Label Tag -->
-          ${this.showTags ? `
-            <g transform="translate(24, -22)">
-              <rect x="0" y="-12" width="108" height="25" rx="5" fill="#09101C" stroke="${car.color}" stroke-width="1.4" opacity="0.95"/>
-              <text x="7" y="2" font-family="'Chakra Petch', sans-serif" font-size="9.5" font-weight="700" fill="#FFFFFF">${car.name}</text>
-              <text x="7" y="11" font-family="'JetBrains Mono', monospace" font-size="7.5" font-weight="600" fill="#00E5FF">${car.speed.toFixed(1)}m/s • ${car.progress.toFixed(0)}%</text>
-            </g>
-          ` : ""}
+          <!-- Floating Info Tag -->
+          <g transform="translate(0, -22)">
+            <rect x="-42" y="-9" width="84" height="18" rx="4" fill="#09101E" stroke="${car.color}" stroke-width="1.2" opacity="0.95"/>
+            <text x="0" y="3.5" text-anchor="middle" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="bold">
+              ${car.playerName} • L${car.lap}
+            </text>
+          </g>
         </g>
       `;
     }
@@ -622,128 +862,196 @@ class LiveRaceRadarApp {
     if (this.dom.carsLayer) this.dom.carsLayer.innerHTML = carsHTML;
   }
 
-  // ================= LEADERBOARD UI =================
+  // ================= 2-CAR HEAD-TO-HEAD LEADERBOARD UI =================
   updateLeaderboardUI() {
-    const sorted = Object.values(this.cars).sort((a, b) => {
-      if (b.lap !== a.lap) return b.lap - a.lap;
-      return b.progress - a.progress;
-    });
+    const car1 = this.cars["Car 1 Red"];
+    const car2 = this.cars["Car 2 Blue"];
+    if (!car1 || !car2) return;
 
-    const leader = sorted[0];
+    // Determine position ranking:
+    // 1. Finished cars first (fastest time)
+    // 2. Racing cars next (highest lap, then highest progress)
+    let p1Car = car1;
+    let p2Car = car2;
+
+    if (car1.finished && car2.finished) {
+      if (car2.finishTimeSec < car1.finishTimeSec) {
+        p1Car = car2;
+        p2Car = car1;
+      }
+    } else if (car2.finished) {
+      p1Car = car2;
+      p2Car = car1;
+    } else if (car1.finished) {
+      p1Car = car1;
+      p2Car = car2;
+    } else {
+      if (car2.lap > car1.lap) {
+        p1Car = car2;
+        p2Car = car1;
+      } else if (car2.lap === car1.lap && car2.progress > car1.progress) {
+        p1Car = car2;
+        p2Car = car1;
+      }
+    }
+
+    const leader = p1Car;
+    const chaser = p2Car;
+
+    // Update target lap header in race control bar
     if (this.dom.leaderLapCount) {
-      this.dom.leaderLapCount.textContent = `L${leader ? leader.lap : 1}`;
+      const maxLap = Math.max(car1.lap, car2.lap);
+      this.dom.leaderLapCount.textContent = `Lap ${Math.min(maxLap, this.targetLaps)}/${this.targetLaps}`;
     }
 
-    const activeCount = sorted.filter((c) => c.status !== "NOT_DETECTED" || this.demoMode).length;
-    if (this.dom.activeKartsCount) {
-      this.dom.activeKartsCount.textContent = `${activeCount} / 3`;
+    // Dynamic visual re-ordering without destroying DOM / inputs
+    if (this.dom.cardCar1 && this.dom.cardCar2) {
+      if (car1 === leader) {
+        this.dom.cardCar1.style.order = "1";
+        this.dom.cardCar2.style.order = "2";
+        this.dom.cardCar1.classList.add("p1");
+        this.dom.cardCar1.classList.remove("p2");
+        this.dom.cardCar2.classList.add("p2");
+        this.dom.cardCar2.classList.remove("p1");
+        if (this.dom.c1Rank) { this.dom.c1Rank.textContent = "P1"; this.dom.c1Rank.className = "rank-badge gold"; }
+        if (this.dom.c2Rank) { this.dom.c2Rank.textContent = "P2"; this.dom.c2Rank.className = "rank-badge silver"; }
+      } else {
+        this.dom.cardCar1.style.order = "2";
+        this.dom.cardCar2.style.order = "1";
+        this.dom.cardCar1.classList.add("p2");
+        this.dom.cardCar1.classList.remove("p1");
+        this.dom.cardCar2.classList.add("p1");
+        this.dom.cardCar2.classList.remove("p2");
+        if (this.dom.c1Rank) { this.dom.c1Rank.textContent = "P2"; this.dom.c1Rank.className = "rank-badge silver"; }
+        if (this.dom.c2Rank) { this.dom.c2Rank.textContent = "P1"; this.dom.c2Rank.className = "rank-badge gold"; }
+      }
+
+      this.dom.cardCar1.classList.toggle("selected", this.selectedCar === "Car 1 Red");
+      this.dom.cardCar2.classList.toggle("selected", this.selectedCar === "Car 2 Blue");
     }
 
-    let html = "";
-    sorted.forEach((car, index) => {
-      const pos = index + 1;
-      const rankClass = pos === 1 ? "gold" : pos === 2 ? "silver" : "bronze";
-      const cardRankClass = pos === 1 ? "p1" : pos === 2 ? "p2" : "p3";
-
-      let statusClass = "visible";
-      let statusLabel = "RACING";
-      if (car.status === "NOT_DETECTED" && !this.demoMode) {
-        statusClass = "not-detected";
-        statusLabel = "STANDBY";
+    // Update Status Badges (Cleanly updating innerHTML of badge wrapper only)
+    const updateBadge = (car, wrapEl) => {
+      if (!wrapEl) return;
+      if (car.finished) {
+        wrapEl.innerHTML = `<span class="finish-pill">🏁 FINISHED: ${car.finishTimeStr}</span>`;
+      } else if (this.raceState === "RACING") {
+        wrapEl.innerHTML = `<span class="kart-status-badge visible">RACING (LAP ${car.lap + 1}/${this.targetLaps})</span>`;
+      } else {
+        wrapEl.innerHTML = `<span class="kart-status-badge not-detected">READY</span>`;
       }
+    };
+    updateBadge(car1, this.dom.c1StatusWrap);
+    updateBadge(car2, this.dom.c2StatusWrap);
 
-      let gapStr = "LEADER";
-      if (pos > 1) {
-        if (leader.lap > car.lap) {
-          const diffLaps = leader.lap - car.lap;
-          gapStr = `+${diffLaps} LAP${diffLaps > 1 ? "S" : ""}`;
-        } else {
-          const diffProgress = leader.progress - car.progress;
-          const approxGapSec = (diffProgress * 0.18).toFixed(1);
-          gapStr = `+${approxGapSec}s`;
-        }
-      }
+    // Update Progress Bars
+    if (this.dom.c1Bar) this.dom.c1Bar.style.width = `${car1.progress.toFixed(1)}%`;
+    if (this.dom.c2Bar) this.dom.c2Bar.style.width = `${car2.progress.toFixed(1)}%`;
 
-      html += `
-        <div class="kart-card ${cardRankClass} ${this.selectedCar === car.name ? 'selected' : ''}" onclick="window.app.selectCar('${car.name}')">
-          <div class="kart-card-header">
-            <div class="kart-identity">
-              <span class="rank-badge ${rankClass}">P${pos}</span>
-              <div class="kart-name-wrap">
-                <span class="kart-name">
-                  <span class="kart-color-dot" style="background: ${car.color}; box-shadow: 0 0 8px ${car.glow};"></span>
-                  ${car.name}
-                </span>
-              </div>
-            </div>
-            <span class="kart-status-badge ${statusClass}">${statusLabel}</span>
-          </div>
+    // Update Numerical Metrics
+    if (this.dom.c1Lap) this.dom.c1Lap.textContent = `${Math.min(car1.lap, this.targetLaps)} / ${this.targetLaps}`;
+    if (this.dom.c2Lap) this.dom.c2Lap.textContent = `${Math.min(car2.lap, this.targetLaps)} / ${this.targetLaps}`;
+    if (this.dom.c1Prog) this.dom.c1Prog.textContent = `${car1.progress.toFixed(0)}%`;
+    if (this.dom.c2Prog) this.dom.c2Prog.textContent = `${car2.progress.toFixed(0)}%`;
+    if (this.dom.c1Speed) this.dom.c1Speed.innerHTML = `${car1.speed.toFixed(1)} <small>m/s</small>`;
+    if (this.dom.c2Speed) this.dom.c2Speed.innerHTML = `${car2.speed.toFixed(1)} <small>m/s</small>`;
 
-          <div class="kart-progress-bar-wrap">
-            <div class="kart-progress-bar" style="width: ${car.progress.toFixed(1)}%; background: linear-gradient(90deg, ${car.color}, #00E5FF);"></div>
-          </div>
+    // Update Head-to-Head Gap
+    let gapStr = "LEADER";
+    if (leader.finished && chaser.finished) {
+      const diff = (chaser.finishTimeSec - leader.finishTimeSec).toFixed(3);
+      gapStr = `+${diff}s`;
+    } else if (leader.lap > chaser.lap) {
+      const diffLaps = leader.lap - chaser.lap;
+      gapStr = `+${diffLaps} LAP${diffLaps > 1 ? "S" : ""}`;
+    } else {
+      const diffProgress = leader.progress - chaser.progress;
+      const approxGapSec = (diffProgress * 0.18).toFixed(1);
+      gapStr = `+${Math.max(0, approxGapSec)}s`;
+    }
 
-          <div class="kart-metrics-row">
-            <div class="metric-cell">
-              <span class="label">LAP</span>
-              <span class="val">#${car.lap}</span>
-            </div>
-            <div class="metric-cell">
-              <span class="label">PROG</span>
-              <span class="val">${car.progress.toFixed(0)}%</span>
-            </div>
-            <div class="metric-cell">
-              <span class="label">SPEED</span>
-              <span class="val">${car.speed.toFixed(1)} <small>m/s</small></span>
-            </div>
-            <div class="metric-cell">
-              <span class="label">GAP</span>
-              <span class="val" style="color: ${pos === 1 ? '#FACC15' : '#94A3B8'}">${gapStr}</span>
-            </div>
-          </div>
-        </div>
-      `;
-    });
-
-    if (this.dom.leaderboardContainer) {
-      this.dom.leaderboardContainer.innerHTML = html;
+    if (car1 === leader) {
+      if (this.dom.c1Gap) { this.dom.c1Gap.textContent = "LEADER"; this.dom.c1Gap.style.color = "#FACC15"; }
+      if (this.dom.c2Gap) { this.dom.c2Gap.textContent = gapStr; this.dom.c2Gap.style.color = "#94A3B8"; }
+    } else {
+      if (this.dom.c2Gap) { this.dom.c2Gap.textContent = "LEADER"; this.dom.c2Gap.style.color = "#FACC15"; }
+      if (this.dom.c1Gap) { this.dom.c1Gap.textContent = gapStr; this.dom.c1Gap.style.color = "#94A3B8"; }
     }
   }
 
   selectCar(name) {
     if (this.cars[name]) {
       this.selectedCar = name;
-      if (this.dom.telemetryCarBadge) {
-        this.dom.telemetryCarBadge.textContent = name.toUpperCase();
-        this.dom.telemetryCarBadge.style.borderColor = this.cars[name].color;
-        this.dom.telemetryCarBadge.style.color = this.cars[name].color;
+      if (this.dom.teleColRed) {
+        this.dom.teleColRed.classList.toggle("active-tele", name === "Car 1 Red");
+      }
+      if (this.dom.teleColBlue) {
+        this.dom.teleColBlue.classList.toggle("active-tele", name === "Car 2 Blue");
+      }
+      if (this.dom.cardCar1) {
+        this.dom.cardCar1.classList.toggle("selected", name === "Car 1 Red");
+      }
+      if (this.dom.cardCar2) {
+        this.dom.cardCar2.classList.toggle("selected", name === "Car 2 Blue");
       }
     }
   }
 
+  // ================= DUAL LIVE TELEMETRY FEEDS (BOTH CARS) =================
   updateDeepGauges() {
-    const car = this.cars[this.selectedCar] || Object.values(this.cars)[0];
-    if (!car) return;
+    const c1 = this.cars["Car 1 Red"];
+    const c2 = this.cars["Car 2 Blue"];
 
-    if (this.dom.gSpeed) this.dom.gSpeed.innerHTML = `${car.speed.toFixed(2)} <small>m/s</small>`;
-    if (this.dom.gSpeedKmh) this.dom.gSpeedKmh.textContent = `${(car.speed * 3.6).toFixed(1)} km/h`;
+    // Update Car 1 (Red) Live Telemetry Gauges
+    if (c1) {
+      if (this.dom.c1TeleName) this.dom.c1TeleName.textContent = c1.playerName;
+      if (this.dom.c1TeleSpeed) this.dom.c1TeleSpeed.innerHTML = `${c1.speed.toFixed(2)} <small>m/s</small>`;
+      if (this.dom.c1TeleKmh) {
+        const kmh = (c1.speed * 3.6).toFixed(1);
+        this.dom.c1TeleKmh.textContent = `${kmh} km/h`;
+      }
+      if (this.dom.c1TeleHeading) {
+        const deg = Math.round((c1.theta * 180) / Math.PI);
+        this.dom.c1TeleHeading.textContent = `${deg}°`;
+      }
+      if (this.dom.c1TeleHeadingRad) {
+        this.dom.c1TeleHeadingRad.textContent = `${c1.theta.toFixed(2)} rad`;
+      }
+      if (this.dom.c1TeleOmega) {
+        this.dom.c1TeleOmega.innerHTML = `${c1.omega.toFixed(2)} <small>r/s</small>`;
+      }
+      if (this.dom.c1TeleCoordsM) {
+        this.dom.c1TeleCoordsM.innerHTML = `${c1.x_m.toFixed(2)}, ${c1.y_m.toFixed(2)} <small>m</small>`;
+      }
+      if (this.dom.c1TeleCoordsPx) {
+        this.dom.c1TeleCoordsPx.textContent = `${Math.round(c1.x_px)}, ${Math.round(c1.y_px)} px`;
+      }
+    }
 
-    const deg = Math.round((car.theta * 180) / Math.PI);
-    if (this.dom.gHeading) this.dom.gHeading.textContent = `${deg}°`;
-    if (this.dom.gHeadingRad) this.dom.gHeadingRad.textContent = `${car.theta.toFixed(2)} rad`;
-
-    if (this.dom.gOmega) this.dom.gOmega.innerHTML = `${car.omega.toFixed(2)} <small>rad/s</small>`;
-    if (this.dom.gCoordsM) this.dom.gCoordsM.innerHTML = `${car.x_m.toFixed(2)}, ${car.y_m.toFixed(2)} <small>m</small>`;
-    if (this.dom.gCoordsPx) this.dom.gCoordsPx.textContent = `${Math.round(car.x_px)}px, ${Math.round(car.y_px)}px`;
-  }
-
-  updateSessionClock() {
-    const elapsedMs = Date.now() - this.sessionStartTime;
-    const m = Math.floor(elapsedMs / 60000);
-    const s = Math.floor((elapsedMs % 60000) / 1000);
-    const ms = Math.floor((elapsedMs % 1000) / 100);
-    if (this.dom.raceClock) {
-      this.dom.raceClock.textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${ms}`;
+    // Update Car 2 (Blue) Live Telemetry Gauges
+    if (c2) {
+      if (this.dom.c2TeleName) this.dom.c2TeleName.textContent = c2.playerName;
+      if (this.dom.c2TeleSpeed) this.dom.c2TeleSpeed.innerHTML = `${c2.speed.toFixed(2)} <small>m/s</small>`;
+      if (this.dom.c2TeleKmh) {
+        const kmh = (c2.speed * 3.6).toFixed(1);
+        this.dom.c2TeleKmh.textContent = `${kmh} km/h`;
+      }
+      if (this.dom.c2TeleHeading) {
+        const deg = Math.round((c2.theta * 180) / Math.PI);
+        this.dom.c2TeleHeading.textContent = `${deg}°`;
+      }
+      if (this.dom.c2TeleHeadingRad) {
+        this.dom.c2TeleHeadingRad.textContent = `${c2.theta.toFixed(2)} rad`;
+      }
+      if (this.dom.c2TeleOmega) {
+        this.dom.c2TeleOmega.innerHTML = `${c2.omega.toFixed(2)} <small>r/s</small>`;
+      }
+      if (this.dom.c2TeleCoordsM) {
+        this.dom.c2TeleCoordsM.innerHTML = `${c2.x_m.toFixed(2)}, ${c2.y_m.toFixed(2)} <small>m</small>`;
+      }
+      if (this.dom.c2TeleCoordsPx) {
+        this.dom.c2TeleCoordsPx.textContent = `${Math.round(c2.x_px)}, ${Math.round(c2.y_px)} px`;
+      }
     }
   }
 
@@ -755,9 +1063,11 @@ class LiveRaceRadarApp {
 
     if (this.demoMode) {
       this.updateWSStatus("DEMO SIMULATION ACTIVE", "live");
+      this.startRace();
       this.initDemoSimulation();
     } else {
       this.updateWSStatus("DISCONNECTED", "disconnected");
+      this.resetRace();
     }
   }
 
@@ -768,9 +1078,8 @@ class LiveRaceRadarApp {
 
     const W = waypoints.length;
     const simCars = [
-      { name: "Car 1 Red", speedBase: 1.8, progIndex: 0, lap: 1 },
-      { name: "Car 2 Blue", speedBase: 1.65, progIndex: Math.floor(W * 0.2), lap: 1 },
-      { name: "Car 3 Orange", speedBase: 1.72, progIndex: Math.floor(W * 0.45), lap: 1 }
+      { name: "Car 1 Red", speedBase: 1.85, progIndex: 0, lap: 0 },
+      { name: "Car 2 Blue", speedBase: 1.75, progIndex: Math.floor(W * 0.15), lap: 0 }
     ];
 
     const runSimStep = () => {
@@ -809,8 +1118,8 @@ class LiveRaceRadarApp {
         });
       }
 
-      this.packetCount += 3;
-      this.fpsCount += 3;
+      this.packetCount += 2;
+      this.fpsCount += 2;
       setTimeout(runSimStep, 33);
     };
 
