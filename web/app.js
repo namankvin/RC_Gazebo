@@ -16,6 +16,15 @@ const CAR_DEFS = {
   "Car 2 Blue": { id: 2, name: "Car 2 Blue", short: "BLU", color: "#3B82F6", glow: "rgba(59,130,246,0.7)", defaultPlayer: "Player 2" }
 };
 
+// Power-Up Inventory Definitions (Matching ESP-NOW Protocol)
+const POWERUP_DEFS = {
+  0: { id: 0, name: "EMPTY", icon: "⬛", class: "empty", desc: "No power-up" },
+  1: { id: 1, name: "GREEN SHELL", icon: "🐢", class: "pow-green", desc: "Straight-line projectile" },
+  2: { id: 2, name: "BLUE SHELL", icon: "💎", class: "pow-blue", desc: "Homing leader strike" },
+  3: { id: 3, name: "STEERING LOCK", icon: "🔒", class: "pow-lock", desc: "Locks rival steering" },
+  4: { id: 4, name: "SHIELD", icon: "🛡️", class: "pow-shield", desc: "Blocks incoming attacks" }
+};
+
 class LiveRaceRadarApp {
   constructor() {
     this.ws = null;
@@ -48,6 +57,7 @@ class LiveRaceRadarApp {
         ...def,
         playerName: savedName,
         status: "NOT_DETECTED",
+        powerup: 0,
         lap: 0,
         progress: 0.0,
         speed: 0.0,
@@ -251,6 +261,35 @@ class LiveRaceRadarApp {
       c1Gap: document.getElementById("c1-gap"),
       c2Gap: document.getElementById("c2-gap"),
 
+      // Power-Up UI Elements
+      c1PowerupSlot: document.getElementById("c1-powerup-slot"),
+      c1PowIcon: document.getElementById("c1-pow-icon"),
+      c1PowName: document.getElementById("c1-pow-name"),
+      c2PowerupSlot: document.getElementById("c2-powerup-slot"),
+      c2PowIcon: document.getElementById("c2-pow-icon"),
+      c2PowName: document.getElementById("c2-pow-name"),
+
+      // Map Top HUD Leaderboard Elements
+      hudCardP1: document.getElementById("hud-card-p1"),
+      hudP1Dot: document.getElementById("hud-p1-dot"),
+      hudP1Name: document.getElementById("hud-p1-name"),
+      hudP1Sub: document.getElementById("hud-p1-sub"),
+      hudP1PowBadge: document.getElementById("hud-p1-pow-badge"),
+      hudP1PowIcon: document.getElementById("hud-p1-pow-icon"),
+      hudP1PowName: document.getElementById("hud-p1-pow-name"),
+      hudP1Gap: document.getElementById("hud-p1-gap"),
+      hudP1Speed: document.getElementById("hud-p1-speed"),
+
+      hudCardP2: document.getElementById("hud-card-p2"),
+      hudP2Dot: document.getElementById("hud-p2-dot"),
+      hudP2Name: document.getElementById("hud-p2-name"),
+      hudP2Sub: document.getElementById("hud-p2-sub"),
+      hudP2PowBadge: document.getElementById("hud-p2-pow-badge"),
+      hudP2PowIcon: document.getElementById("hud-p2-pow-icon"),
+      hudP2PowName: document.getElementById("hud-p2-pow-name"),
+      hudP2Gap: document.getElementById("hud-p2-gap"),
+      hudP2Speed: document.getElementById("hud-p2-speed"),
+
       // Dual Telemetry Feeds Elements
       teleColRed: document.querySelector(".car-telemetry-col.col-red"),
       teleColBlue: document.querySelector(".car-telemetry-col.col-blue"),
@@ -322,14 +361,14 @@ class LiveRaceRadarApp {
     pts.forEach((p, idx) => {
       if (idx !== 0 && idx % stride !== 0) return;
       const isFinish = (idx === 0);
-      const r = isFinish ? "6.0" : "3.6";
-      const fill = isFinish ? "#10B981" : "#EF4444";
-      const stroke = isFinish ? "#FFFFFF" : "#FFFFFF";
-      const strokeW = isFinish ? "1.8" : "0.9";
+      const r = isFinish ? "8.0" : "4.5";
+      const fill = isFinish ? "#00FF66" : "#FF0033";
+      const stroke = isFinish ? "#000000" : "#FFFFFF";
+      const strokeW = isFinish ? "2.5" : "1.2";
       const title = isFinish 
         ? `Start/Finish Waypoint #0: (${p[0].toFixed(1)}, ${p[1].toFixed(1)})` 
         : `Centerline Waypoint #${idx}: (${p[0].toFixed(1)}, ${p[1].toFixed(1)})`;
-      html += `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" opacity="0.95" class="centerline-dot" id="cp-dot-${idx}"><title>${title}</title></circle>`;
+      html += `<circle cx="${p[0]}" cy="${p[1]}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeW}" opacity="1.0" class="centerline-dot" id="cp-dot-${idx}"><title>${title}</title></circle>`;
     });
 
     this.dom.centerlinePointsLayer.innerHTML = html;
@@ -447,16 +486,18 @@ class LiveRaceRadarApp {
     // Editable Driver Names Listeners (Permanent inputs, focus never lost)
     if (this.dom.driverInput1) {
       this.dom.driverInput1.value = this.cars["Car 1 Red"].playerName;
-      this.dom.driverInput1.addEventListener("input", (e) => {
-        this.updateDriverName("Car 1 Red", e.target.value);
-      });
+      const onDriver1Change = (e) => this.updateDriverName("Car 1 Red", e.target.value);
+      this.dom.driverInput1.addEventListener("input", onDriver1Change);
+      this.dom.driverInput1.addEventListener("change", onDriver1Change);
+      this.dom.driverInput1.addEventListener("blur", onDriver1Change);
     }
 
     if (this.dom.driverInput2) {
       this.dom.driverInput2.value = this.cars["Car 2 Blue"].playerName;
-      this.dom.driverInput2.addEventListener("input", (e) => {
-        this.updateDriverName("Car 2 Blue", e.target.value);
-      });
+      const onDriver2Change = (e) => this.updateDriverName("Car 2 Blue", e.target.value);
+      this.dom.driverInput2.addEventListener("input", onDriver2Change);
+      this.dom.driverInput2.addEventListener("change", onDriver2Change);
+      this.dom.driverInput2.addEventListener("blur", onDriver2Change);
     }
   }
 
@@ -497,6 +538,7 @@ class LiveRaceRadarApp {
       car.finished = false;
       car.finishTimeSec = null;
       car.finishTimeStr = null;
+      car.powerup = 0;
       car.trail = [];
     }
 
@@ -528,6 +570,7 @@ class LiveRaceRadarApp {
       car.finished = false;
       car.finishTimeSec = null;
       car.finishTimeStr = null;
+      car.powerup = 0;
       car.trail = [];
     }
 
@@ -552,15 +595,21 @@ class LiveRaceRadarApp {
 
   updateDriverName(carName, newName) {
     if (this.cars[carName]) {
-      const trimmed = newName.trim() || this.cars[carName].defaultPlayer;
-      this.cars[carName].playerName = trimmed;
-      localStorage.setItem(`smash_driver_${this.cars[carName].id}`, trimmed);
-      if (carName === "Car 1 Red" && this.dom.c1TeleName) {
-        this.dom.c1TeleName.textContent = trimmed;
-      } else if (carName === "Car 2 Blue" && this.dom.c2TeleName) {
-        this.dom.c2TeleName.textContent = trimmed;
+      const trimmed = (newName || "").trim();
+      const finalName = trimmed.length > 0 ? trimmed : this.cars[carName].defaultPlayer;
+      this.cars[carName].playerName = finalName;
+      try {
+        localStorage.setItem(`smash_driver_${this.cars[carName].id}`, finalName);
+      } catch (err) {
+        console.warn("Could not save driver name to localStorage:", err);
       }
-      console.log(`[Driver Name Updated] ${carName} -> ${trimmed}`);
+      if (carName === "Car 1 Red" && this.dom.c1TeleName) {
+        this.dom.c1TeleName.textContent = finalName;
+      } else if (carName === "Car 2 Blue" && this.dom.c2TeleName) {
+        this.dom.c2TeleName.textContent = finalName;
+      }
+      this.updateLeaderboardUI();
+      console.log(`[Driver Name Updated] ${carName} -> ${finalName}`);
     }
   }
 
@@ -707,6 +756,10 @@ class LiveRaceRadarApp {
 
     car.progress = Math.min(100.0, Math.max(0.0, Number(pkt.progress || 0.0)));
 
+    if (pkt.powerup !== undefined) {
+      car.powerup = parseInt(pkt.powerup) || 0;
+    }
+
     if (pkt.x_px != null && pkt.y_px != null) {
       const rawX = Number(pkt.x_px);
       const rawY = Number(pkt.y_px);
@@ -787,9 +840,13 @@ class LiveRaceRadarApp {
       }
     }
 
-    this.renderSVGCars();
-    this.updateLeaderboardUI();
-    this.updateDeepGauges();
+    try {
+      this.renderSVGCars();
+      this.updateLeaderboardUI();
+      this.updateDeepGauges();
+    } catch (err) {
+      console.error("[RenderLoop Error]", err);
+    }
 
     requestAnimationFrame(this.renderLoop.bind(this));
   }
@@ -807,50 +864,55 @@ class LiveRaceRadarApp {
 
       if (this.showTrails && car.trail.length > 1) {
         const pointsStr = car.trail.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
-        trailsHTML += `<polyline points="${pointsStr}" fill="none" stroke="${car.color}" stroke-width="3" stroke-linecap="round" opacity="0.3" stroke-dasharray="4 4"/>`;
+        // Blazing high-contrast trail
+        trailsHTML += `<polyline points="${pointsStr}" fill="none" stroke="${car.color}" stroke-width="6" stroke-linecap="round" opacity="0.85" stroke-dasharray="6 4"/>`;
       }
 
-      // Formula Racing Car Model
+      // Formula Racing Car Model (High-Visibility Daylight Projector Mode)
+      // Car is enlarged with double stroke and beacon rings for instant visibility from 30ft away
       carsHTML += `
         <g class="kart-marker-group" transform="translate(${px}, ${py})" style="cursor: pointer;" onclick="window.app.selectCar('${car.name}')">
+          <!-- High-Visibility Daylight Projector Halo Beacon -->
+          <circle cx="0" cy="0" r="32" fill="${car.color}" opacity="0.3" filter="url(#car-beacon-glow)"/>
+          <circle cx="0" cy="0" r="24" fill="none" stroke="${car.color}" stroke-width="2.5" opacity="0.8" stroke-dasharray="6 4"/>
+
           <g transform="rotate(${rotDeg})" filter="url(#car-shadow)">
-            <ellipse cx="-1" cy="0" rx="18" ry="11" fill="${car.color}" opacity="0.38" filter="url(#glow-cyan)"/>
-            <polygon points="17,-4 54,-13 54,13 17,4" fill="url(#headlight-beam)" opacity="0.55"/>
+            <!-- Headlight projection beam -->
+            <polygon points="18,-6 65,-18 65,18 18,6" fill="${car.color}" opacity="0.45"/>
 
-            <!-- Front Left Tire -->
-            <rect x="7" y="-14" width="10" height="4.5" rx="1.5" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
-            <rect x="9" y="-12.8" width="6" height="2" rx="0.5" fill="#94A3B8"/>
+            <!-- Front Left Tire (Black with white rim) -->
+            <rect x="8" y="-16" width="12" height="6" rx="2" fill="#000000" stroke="#FFFFFF" stroke-width="1.2"/>
             <!-- Front Right Tire -->
-            <rect x="7" y="9.5" width="10" height="4.5" rx="1.5" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
-            <rect x="9" y="10.8" width="6" height="2" rx="0.5" fill="#94A3B8"/>
+            <rect x="8" y="10" width="12" height="6" rx="2" fill="#000000" stroke="#FFFFFF" stroke-width="1.2"/>
             <!-- Rear Left Tire -->
-            <rect x="-16" y="-15" width="11" height="5.5" rx="1.5" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
-            <rect x="-14" y="-13.8" width="7" height="2.5" rx="0.5" fill="#CBD5E1"/>
+            <rect x="-18" y="-17" width="14" height="7" rx="2" fill="#000000" stroke="#FFFFFF" stroke-width="1.2"/>
             <!-- Rear Right Tire -->
-            <rect x="-16" y="9.5" width="11" height="5.5" rx="1.5" fill="#18181B" stroke="#27272A" stroke-width="0.8"/>
-            <rect x="-14" y="10.8" width="7" height="2.5" rx="0.5" fill="#CBD5E1"/>
+            <rect x="-18" y="10" width="14" height="7" rx="2" fill="#000000" stroke="#FFFFFF" stroke-width="1.2"/>
 
-            <!-- Aerodynamic Chassis -->
-            <path d="M 18,0 L 11,-4.5 L 4,-6 L -10,-7.5 L -16,-6 L -17,0 L -16,6 L -10,7.5 L 4,6 L 11,4.5 Z" fill="${car.color}" stroke="#FFFFFF" stroke-width="1.2"/>
+            <!-- Bold Aerodynamic Chassis with Double Stroke (Black & White) for Max Daylight Contrast -->
+            <path d="M 22,0 L 14,-6 L 5,-8 L -12,-9.5 L -20,-7.5 L -21,0 L -20,7.5 L -12,9.5 L 5,8 L 14,6 Z" 
+                  fill="${car.color}" stroke="#000000" stroke-width="3.5"/>
+            <path d="M 20,0 L 13,-5 L 5,-7 L -10,-8.5 L -18,-6.5 L -19,0 L -18,6.5 L -10,8.5 L 5,7 L 13,5 Z" 
+                  fill="${car.color}" stroke="#FFFFFF" stroke-width="1.8"/>
 
             <!-- Cockpit Canopy Glass -->
-            <path d="M 4,0 L -1,-3 L -7,-3.5 L -11,-2 L -11,2 L -7,3.5 L -1,3 Z" fill="#020617" stroke="#38BDF8" stroke-width="0.8"/>
-            <ellipse cx="-4" cy="0" rx="3" ry="1.8" fill="#F8FAFC" opacity="0.9"/>
+            <path d="M 5,0 L -2,-4 L -9,-4.5 L -14,-2.5 L -14,2.5 L -9,4.5 L -2,4 Z" fill="#000000" stroke="#FFFFFF" stroke-width="1.5"/>
+            <ellipse cx="-5" cy="0" rx="4" ry="2.2" fill="#FFFFFF" opacity="0.95"/>
 
             <!-- Rear High-Downforce Wing -->
-            <rect x="-18" y="-12.5" width="4.5" height="25" rx="1" fill="#090D16" stroke="#475569" stroke-width="0.8"/>
+            <rect x="-22" y="-15" width="5.5" height="30" rx="1.5" fill="#000000" stroke="#FFFFFF" stroke-width="1.2"/>
             <!-- Front Nose Splitter -->
-            <path d="M 17,-8 L 22,-9 L 22,9 L 17,8 Z" fill="#0F172A" stroke="#334155" stroke-width="0.7"/>
+            <path d="M 21,-10 L 27,-11 L 27,11 L 21,10 Z" fill="#000000" stroke="#FFFFFF" stroke-width="1"/>
 
-            <!-- Dual Headlights -->
-            <circle cx="17" cy="-3.8" r="1.4" fill="#FFFFFF"/>
-            <circle cx="17" cy="3.8" r="1.4" fill="#FFFFFF"/>
+            <!-- Blazing Dual Headlights -->
+            <circle cx="21" cy="-4.5" r="2.2" fill="#FFFFFF" stroke="#000000" stroke-width="0.8"/>
+            <circle cx="21" cy="4.5" r="2.2" fill="#FFFFFF" stroke="#000000" stroke-width="0.8"/>
           </g>
 
-          <!-- Floating Info Tag -->
-          <g transform="translate(0, -22)">
-            <rect x="-42" y="-9" width="84" height="18" rx="4" fill="#09101E" stroke="${car.color}" stroke-width="1.2" opacity="0.95"/>
-            <text x="0" y="3.5" text-anchor="middle" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="bold">
+          <!-- Floating High-Contrast Driver Name Tag -->
+          <g transform="translate(0, -28)">
+            <rect x="-50" y="-11" width="100" height="22" rx="5" fill="#000000" stroke="${car.color}" stroke-width="2.5"/>
+            <text x="0" y="4" text-anchor="middle" fill="#FFFFFF" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="900">
               ${car.playerName} • L${car.lap}
             </text>
           </g>
@@ -904,31 +966,83 @@ class LiveRaceRadarApp {
       this.dom.leaderLapCount.textContent = `Lap ${Math.min(maxLap, this.targetLaps)}/${this.targetLaps}`;
     }
 
-    // Dynamic visual re-ordering without destroying DOM / inputs
+    // ----------------------------------------------------
+    // 1. Right Sidebar Cards (Fixed Order: Car 1 Red always top, Car 2 Blue always second)
+    // Never change position in the sidebar, so driver name inputs stay firmly in place!
+    // ----------------------------------------------------
     if (this.dom.cardCar1 && this.dom.cardCar2) {
-      if (car1 === leader) {
-        this.dom.cardCar1.style.order = "1";
-        this.dom.cardCar2.style.order = "2";
-        this.dom.cardCar1.classList.add("p1");
-        this.dom.cardCar1.classList.remove("p2");
-        this.dom.cardCar2.classList.add("p2");
-        this.dom.cardCar2.classList.remove("p1");
-        if (this.dom.c1Rank) { this.dom.c1Rank.textContent = "P1"; this.dom.c1Rank.className = "rank-badge gold"; }
-        if (this.dom.c2Rank) { this.dom.c2Rank.textContent = "P2"; this.dom.c2Rank.className = "rank-badge silver"; }
-      } else {
-        this.dom.cardCar1.style.order = "2";
-        this.dom.cardCar2.style.order = "1";
-        this.dom.cardCar1.classList.add("p2");
-        this.dom.cardCar1.classList.remove("p1");
-        this.dom.cardCar2.classList.add("p1");
-        this.dom.cardCar2.classList.remove("p2");
-        if (this.dom.c1Rank) { this.dom.c1Rank.textContent = "P2"; this.dom.c1Rank.className = "rank-badge silver"; }
-        if (this.dom.c2Rank) { this.dom.c2Rank.textContent = "P1"; this.dom.c2Rank.className = "rank-badge gold"; }
+      this.dom.cardCar1.style.order = "1";
+      this.dom.cardCar2.style.order = "2";
+
+      const c1IsLeader = (car1 === leader);
+      this.dom.cardCar1.classList.toggle("p1", c1IsLeader);
+      this.dom.cardCar1.classList.toggle("p2", !c1IsLeader);
+      this.dom.cardCar2.classList.toggle("p1", !c1IsLeader);
+      this.dom.cardCar2.classList.toggle("p2", c1IsLeader);
+
+      if (this.dom.c1Rank) {
+        this.dom.c1Rank.textContent = c1IsLeader ? "P1" : "P2";
+        this.dom.c1Rank.className = `rank-badge ${c1IsLeader ? "gold" : "silver"}`;
+      }
+      if (this.dom.c2Rank) {
+        this.dom.c2Rank.textContent = c1IsLeader ? "P2" : "P1";
+        this.dom.c2Rank.className = `rank-badge ${c1IsLeader ? "silver" : "gold"}`;
       }
 
       this.dom.cardCar1.classList.toggle("selected", this.selectedCar === "Car 1 Red");
       this.dom.cardCar2.classList.toggle("selected", this.selectedCar === "Car 2 Blue");
     }
+
+    // Compute Head-to-Head Gap for HUD and Sidebar
+    let gapStr = "LEADER";
+    if (leader.finished && chaser.finished) {
+      const diff = (chaser.finishTimeSec - leader.finishTimeSec).toFixed(3);
+      gapStr = `+${diff}s`;
+    } else if (leader.lap > chaser.lap) {
+      const diffLaps = leader.lap - chaser.lap;
+      gapStr = `+${diffLaps} LAP${diffLaps > 1 ? "S" : ""}`;
+    } else {
+      const diffProgress = leader.progress - chaser.progress;
+      const approxGapSec = (diffProgress * 0.18).toFixed(1);
+      gapStr = `+${Math.max(0, approxGapSec)}s`;
+    }
+
+    // ----------------------------------------------------
+    // 2. High-Visibility Map HUD Leaderboard (Above Map)
+    // Box 1 = Always whoever is in Position 1 (Leader)
+    // Box 2 = Always whoever is in Position 2 (Chaser)
+    // ----------------------------------------------------
+    const updateHudBox = (car, gapText, isP1) => {
+      const dotEl = isP1 ? this.dom.hudP1Dot : this.dom.hudP2Dot;
+      const nameEl = isP1 ? this.dom.hudP1Name : this.dom.hudP2Name;
+      const subEl = isP1 ? this.dom.hudP1Sub : this.dom.hudP2Sub;
+      const badgeEl = isP1 ? this.dom.hudP1PowBadge : this.dom.hudP2PowBadge;
+      const iconEl = isP1 ? this.dom.hudP1PowIcon : this.dom.hudP2PowIcon;
+      const powNameEl = isP1 ? this.dom.hudP1PowName : this.dom.hudP2PowName;
+      const gapEl = isP1 ? this.dom.hudP1Gap : this.dom.hudP2Gap;
+      const speedEl = isP1 ? this.dom.hudP1Speed : this.dom.hudP2Speed;
+
+      if (dotEl) dotEl.style.background = car.color;
+      if (nameEl) nameEl.textContent = car.playerName;
+      if (subEl) subEl.textContent = `${car.name.toUpperCase()} • LAP ${Math.min(car.lap, this.targetLaps)}/${this.targetLaps}`;
+      if (gapEl) {
+        gapEl.textContent = gapText;
+        gapEl.style.color = isP1 ? "#000000" : "#475569";
+        gapEl.style.background = isP1 ? "#FFCC00" : "#F1F5F9";
+      }
+      if (speedEl) speedEl.textContent = `${car.speed.toFixed(1)} m/s`;
+
+      if (badgeEl && iconEl && powNameEl) {
+        const powId = car.powerup || 0;
+        const def = POWERUP_DEFS[powId] || POWERUP_DEFS[0];
+        iconEl.textContent = def.icon;
+        powNameEl.textContent = def.name;
+        badgeEl.className = `hud-powerup-badge ${def.class}`;
+      }
+    };
+
+    updateHudBox(leader, "LEADER", true);
+    updateHudBox(chaser, gapStr, false);
 
     // Update Status Badges (Cleanly updating innerHTML of badge wrapper only)
     const updateBadge = (car, wrapEl) => {
@@ -944,6 +1058,20 @@ class LiveRaceRadarApp {
     updateBadge(car1, this.dom.c1StatusWrap);
     updateBadge(car2, this.dom.c2StatusWrap);
 
+    // Update Power-Up Inventory Display
+    const updatePowerupUI = (car, slotEl, iconEl, nameEl) => {
+      if (!slotEl || !iconEl || !nameEl) return;
+      const powId = car.powerup || 0;
+      const def = POWERUP_DEFS[powId] || POWERUP_DEFS[0];
+
+      iconEl.textContent = def.icon;
+      nameEl.textContent = def.name;
+      slotEl.className = `powerup-slot ${def.class}`;
+      slotEl.title = `${def.name}: ${def.desc}`;
+    };
+    updatePowerupUI(car1, this.dom.c1PowerupSlot, this.dom.c1PowIcon, this.dom.c1PowName);
+    updatePowerupUI(car2, this.dom.c2PowerupSlot, this.dom.c2PowIcon, this.dom.c2PowName);
+
     // Update Progress Bars
     if (this.dom.c1Bar) this.dom.c1Bar.style.width = `${car1.progress.toFixed(1)}%`;
     if (this.dom.c2Bar) this.dom.c2Bar.style.width = `${car2.progress.toFixed(1)}%`;
@@ -956,20 +1084,7 @@ class LiveRaceRadarApp {
     if (this.dom.c1Speed) this.dom.c1Speed.innerHTML = `${car1.speed.toFixed(1)} <small>m/s</small>`;
     if (this.dom.c2Speed) this.dom.c2Speed.innerHTML = `${car2.speed.toFixed(1)} <small>m/s</small>`;
 
-    // Update Head-to-Head Gap
-    let gapStr = "LEADER";
-    if (leader.finished && chaser.finished) {
-      const diff = (chaser.finishTimeSec - leader.finishTimeSec).toFixed(3);
-      gapStr = `+${diff}s`;
-    } else if (leader.lap > chaser.lap) {
-      const diffLaps = leader.lap - chaser.lap;
-      gapStr = `+${diffLaps} LAP${diffLaps > 1 ? "S" : ""}`;
-    } else {
-      const diffProgress = leader.progress - chaser.progress;
-      const approxGapSec = (diffProgress * 0.18).toFixed(1);
-      gapStr = `+${Math.max(0, approxGapSec)}s`;
-    }
-
+    // Update Sidebar Gap Tags
     if (car1 === leader) {
       if (this.dom.c1Gap) { this.dom.c1Gap.textContent = "LEADER"; this.dom.c1Gap.style.color = "#FACC15"; }
       if (this.dom.c2Gap) { this.dom.c2Gap.textContent = gapStr; this.dom.c2Gap.style.color = "#94A3B8"; }
@@ -1103,6 +1218,13 @@ class LiveRaceRadarApp {
         }
         sim.lastProgress = progress;
 
+        let simPowerup = 0;
+        if (progress >= 30.0 && progress < 70.0) {
+          simPowerup = (sim.name === "Car 1 Red") ? 1 : 2; // Green shell or Blue shell
+        } else if (progress >= 70.0) {
+          simPowerup = (sim.name === "Car 1 Red") ? 4 : 3; // Shield or Steering lock
+        }
+
         this.applyCarTelemetry(sim.name, {
           car: sim.name,
           x_px: x,
@@ -1114,7 +1236,8 @@ class LiveRaceRadarApp {
           omega: 0.05,
           status: "VISIBLE",
           progress: progress,
-          lap: sim.lap
+          lap: sim.lap,
+          powerup: simPowerup
         });
       }
 
