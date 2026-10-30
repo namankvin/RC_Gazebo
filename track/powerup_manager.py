@@ -6,7 +6,7 @@ Rules:
    - Checkpoint 1: at 30% progress
    - Checkpoint 2: at 70% progress
 2. At a checkpoint:
-   - If the car holds 0 (no power-up): awards a random power-up (1 to 4).
+   - If the car holds 0 (no power-up): awards a power-up (from allowed_powerups or random 1..4).
    - If the car already holds a power-up (1 to 4): retains the old power-up (no overwrite).
 3. When a car uses its power-up:
    - Desk ESP sends notification over USB Serial (e.g. 0xBB <car_id> or USE:<car_id>).
@@ -22,18 +22,26 @@ import random
 
 
 class PowerUpManager:
-    def __init__(self):
+    def __init__(self, allowed_powerups=None):
         # State for Car 1, Car 2, Car 3
         self.cars = {
             1: {"powerup": 0, "lap": 0, "triggered_30": False, "triggered_70": False},
             2: {"powerup": 0, "lap": 0, "triggered_30": False, "triggered_70": False},
             3: {"powerup": 0, "lap": 0, "triggered_30": False, "triggered_70": False},
         }
+        # Optional per-car power-up restriction dict, e.g. {1: [1, 3]}
+        self.allowed_powerups = allowed_powerups or {}
         self.last_ranking = (1, 2, 3)  # P1, P2, P3 car IDs
         self.recent_events = []
         self.raw_rx_history = []
         self.last_used_alert = ""
         self.last_used_time = 0
+
+    def roll_powerup(self, car_id):
+        """Rolls a power-up according to allowed list for this car, or 1..4 by default."""
+        if car_id in self.allowed_powerups and self.allowed_powerups[car_id]:
+            return random.choice(self.allowed_powerups[car_id])
+        return random.randint(1, 4)
 
     def update_progress(self, car_id, lap, progress):
         """Evaluates checkpoint rules as a car advances around the track."""
@@ -56,7 +64,7 @@ class PowerUpManager:
         if progress >= 30.0 and not c["triggered_30"]:
             c["triggered_30"] = True
             if c["powerup"] == 0:
-                c["powerup"] = random.randint(1, 4)
+                c["powerup"] = self.roll_powerup(car_id)
                 self._log(f">> [BOX 1 @ 30%] Car {car_id} PICKED UP Power-Up #{c['powerup']} (Lap {lap})")
             else:
                 self._log(f">> [BOX 1 @ 30%] Car {car_id} already has Power-Up #{c['powerup']} (kept existing)")
@@ -65,7 +73,7 @@ class PowerUpManager:
         if progress >= 70.0 and not c["triggered_70"]:
             c["triggered_70"] = True
             if c["powerup"] == 0:
-                c["powerup"] = random.randint(1, 4)
+                c["powerup"] = self.roll_powerup(car_id)
                 self._log(f">> [BOX 2 @ 70%] Car {car_id} PICKED UP Power-Up #{c['powerup']} (Lap {lap})")
             else:
                 self._log(f">> [BOX 2 @ 70%] Car {car_id} already has Power-Up #{c['powerup']} (kept existing)")

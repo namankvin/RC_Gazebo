@@ -4,6 +4,8 @@ verification/frame.json
 verification/*.ppm
 .DS_Store
 smashkart/.venv/
+.venv/
+venv/
 smashkart/frontend/node_modules/
 smashkart/frontend/dist/
 smashkart/frontend/test-results/

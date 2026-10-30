@@ -3,6 +3,11 @@
 
 ---
 
+
+python -m venv .venv
+
+python track/test_esp_serial.py
+
 ## 1. System Philosophy & Ground Rules
 
 This guide outlines calibrating on a physical track using **4 ArUco markers (`DICT_4X4_50`)** placed at the four outer corners of the track.
