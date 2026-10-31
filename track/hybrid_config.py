@@ -34,14 +34,17 @@ TRACK_TAGS = [0, 1, 2, 3]
 # 2-Car Head-to-Head: CAR 1 = Crimson Red, CAR 2 = Royal Blue
 CAR_CONFIGS = {
     'Car 1 Red': [
-        # Standard Red (lower hue band wrap-around)
-        (np.array([0, 130, 140]), np.array([10, 255, 255])),
-        # Standard Red (upper hue band: live sampled 174-178, S:144-240, V:149-255)
-        (np.array([168, 130, 140]), np.array([179, 255, 255])),
+        (np.array([173, 200, 162]), np.array([179, 255, 255])),
+       (np.array([170, 180, 195]), np.array([179, 255, 255])),
+       (np.array([170, 161, 195]), np.array([179, 255, 255])),
+    #    (np.array([0, 160, 160]), np.array([10, 255, 255]))
     ],
     'Car 2 Blue': [
-        # Royal / Electric Blue (live sampled 107-109, S:158-185, V:192-255)
-        (np.array([98, 100, 120]), np.array([118, 255, 255])),
+        (np.array([101, 161, 109]), np.array([117, 255, 209])),
+        (np.array([100, 166, 76]), np.array([116, 255, 176])),
+        (np.array([101, 157, 78]), np.array([117, 255, 178])),
+        # (np.array([97, 74, 195]), np.array([113, 174, 255])),
+        (np.array([93, 57, 195]), np.array([109, 157, 255])),
     ]
 }
 

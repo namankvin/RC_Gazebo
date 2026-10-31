@@ -165,9 +165,20 @@ body {
 }
 
 @keyframes pulse-ring {
-  0% { transform: scale(0.95); opacity: 0.8; }
-  50% { transform: scale(1.2); opacity: 1; }
-  100% { transform: scale(0.95); opacity: 0.8; }
+  0% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
+
+  50% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(0.95);
+    opacity: 0.8;
+  }
 }
 
 /* Header Controls & Inputs */
@@ -413,11 +424,27 @@ body {
   font-weight: 500;
 }
 
-.purple-text { fill: #E9D5FF; }
-.purple-muted { fill: #C084FC; opacity: 0.85; }
-.cyan-text { fill: #E0F2FE; }
-.cyan-muted { fill: #38BDF8; opacity: 0.85; }
-.gold-text { fill: #FACC15; }
+.purple-text {
+  fill: #E9D5FF;
+}
+
+.purple-muted {
+  fill: #C084FC;
+  opacity: 0.85;
+}
+
+.cyan-text {
+  fill: #E0F2FE;
+}
+
+.cyan-muted {
+  fill: #38BDF8;
+  opacity: 0.85;
+}
+
+.gold-text {
+  fill: #FACC15;
+}
 
 .aruco-text {
   font-family: var(--font-mono);
@@ -738,6 +765,7 @@ body {
   font-weight: 900;
   color: #000000;
 }
+
 /* ================= TELEMETRY DEEP CARD ================= */
 .telemetry-deep-card {
   background: #FFFFFF;
@@ -824,6 +852,7 @@ body {
   .dashboard-grid {
     grid-template-columns: 1fr;
   }
+
   .track-stage-card {
     min-height: 540px;
   }
@@ -841,10 +870,11 @@ body {
   padding: 10px;
   margin-top: 10px;
 }
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  padding: 10px;
-  margin-top: 10px;
+
+border: 1px solid var(--border-subtle);
+border-radius: 8px;
+padding: 10px;
+margin-top: 10px;
 }
 
 .race-control-row {
@@ -1178,6 +1208,7 @@ body {
   border-color: #059669;
   border-width: 2px;
 }
+
 .powerup-slot.pow-green .powerup-name {
   color: #059669;
 }
@@ -1188,6 +1219,7 @@ body {
   border-color: #0066FF;
   border-width: 2px;
 }
+
 .powerup-slot.pow-blue .powerup-name {
   color: #0066FF;
 }
@@ -1198,6 +1230,7 @@ body {
   border-color: #D97706;
   border-width: 2px;
 }
+
 .powerup-slot.pow-lock .powerup-name {
   color: #D97706;
 }
@@ -1208,6 +1241,7 @@ body {
   border-color: #7C3AED;
   border-width: 2px;
 }
+
 .powerup-slot.pow-shield .powerup-name {
   color: #7C3AED;
 }
@@ -1331,6 +1365,7 @@ body {
   border-color: #059669;
   border-width: 2px;
 }
+
 .hud-powerup-badge.pow-green .hud-pow-name {
   color: #059669;
 }
@@ -1340,6 +1375,7 @@ body {
   border-color: #0066FF;
   border-width: 2px;
 }
+
 .hud-powerup-badge.pow-blue .hud-pow-name {
   color: #0066FF;
 }
@@ -1349,6 +1385,7 @@ body {
   border-color: #D97706;
   border-width: 2px;
 }
+
 .hud-powerup-badge.pow-lock .hud-pow-name {
   color: #D97706;
 }
@@ -1358,6 +1395,7 @@ body {
   border-color: #7C3AED;
   border-width: 2px;
 }
+
 .hud-powerup-badge.pow-shield .hud-pow-name {
   color: #7C3AED;
 }

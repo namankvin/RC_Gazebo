@@ -7,17 +7,17 @@ MIN_CAR_AREA_PX=800; MAX_CAR_AREA_PX=9000
 CAR_CONFIGS = {
     "Car 1 Red": {
         "ranges": [
-            # Standard Red (lower hue band)
-            (np.array([0, 130, 140]), np.array([10, 255, 255])),
-            # Standard Red (upper hue wrap-around band, live sampled 174-178)
-            (np.array([168, 130, 140]), np.array([179, 255, 255])),
+            # Lower hue band wrap-around (sunlight desaturation down to S:25)
+            (np.array([0, 25, 130]), np.array([10, 255, 255])),
+            # Upper hue band wrap-around (H:168-179, S:25-255, V:130-255)
+            (np.array([168, 25, 130]), np.array([179, 255, 255])),
         ],
         "color": (0, 0, 255),
     },
     "Car 2 Blue": {
         "ranges": [
-            # Measured Blue (live sampled 107-109, S:158-185, V:192-255)
-            (np.array([98, 100, 120]), np.array([118, 255, 255])),
+            # Royal Blue across bright sunlight and shadow (H:92-118, S:45-255, V:120-255)
+            (np.array([92, 45, 120]), np.array([118, 255, 255])),
         ],
         "color": (255, 0, 0),
     },
