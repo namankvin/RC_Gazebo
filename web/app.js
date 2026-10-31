@@ -504,18 +504,27 @@ class LiveRaceRadarApp {
   // ================= RACE CONTROL ENGINE =================
   handleStartRaceClick() {
     if (this.raceState === "RACING") {
-      // Manual stop
+      // Manual stop: record elapsed race times for any cars that had completed laps
       this.raceState = "FINISHED";
+      for (const car of Object.values(this.cars)) {
+        if (!car.finished && car.lap > 0 && !car.saved) {
+          car.finished = true;
+          car.finishTimeSec = this.raceElapsedSec;
+          car.finishTimeStr = this.formatTimeMs(car.finishTimeSec);
+          this.saveRaceRecord(car);
+        }
+      }
       if (this.dom.raceStatusTag) {
         this.dom.raceStatusTag.textContent = "STOPPED";
         this.dom.raceStatusTag.style.background = "#F59E0B";
+        this.dom.raceStatusTag.style.color = "#000000";
       }
       if (this.dom.btnStartRace) {
-        this.dom.btnStartRace.textContent = "▶ START RACE";
+        this.dom.btnStartRace.textContent = "▶ NEW RACE";
         this.dom.btnStartRace.classList.remove("racing");
       }
     } else {
-      // Start fresh race
+      // Start fresh race (clean transition from READY, STOPPED, or FINISHED)
       this.startRace();
     }
   }
@@ -529,8 +538,10 @@ class LiveRaceRadarApp {
     this.raceState = "RACING";
     this.raceElapsedSec = 0.0;
 
-    // Reset both competitor cars
+    // Reset both competitor cars with baseline raw lap from tracking camera
     for (const car of Object.values(this.cars)) {
+      // Establish baseline raw lap so continuous camera tracker lap counts don't jump
+      car.baseRawLap = car.lastRawLap !== undefined ? car.lastRawLap : null;
       car.lap = 0;
       car.progress = 0.0;
       car.bestLapTime = null;
@@ -538,6 +549,7 @@ class LiveRaceRadarApp {
       car.finished = false;
       car.finishTimeSec = null;
       car.finishTimeStr = null;
+      car.saved = false;
       car.powerup = 0;
       car.trail = [];
     }
@@ -553,27 +565,68 @@ class LiveRaceRadarApp {
       this.dom.raceStatusTag.style.color = "#000000";
     }
 
-    console.log(`[Race Control] RACE STARTED! Target Laps: ${this.targetLaps}`);
+    if (this.dom.raceClock) {
+      this.dom.raceClock.textContent = "00:00.000";
+    }
+
+    if (this.demoMode) {
+      this.initDemoSimulation();
+    }
+
+    console.log(`[Race Control] Fresh Heat Started! Target Laps: ${this.targetLaps}`);
     this.updateLeaderboardUI();
   }
 
-  resetRace() {
+  async resetRace() {
+    // 1. Before wiping, save any unsaved race progress if cars completed laps or if race was active
+    for (const car of Object.values(this.cars)) {
+      if (!car.saved && (car.finished || (this.raceElapsedSec > 1.0 && car.lap > 0))) {
+        if (!car.finishTimeSec) {
+          car.finishTimeSec = this.raceElapsedSec;
+          car.finishTimeStr = this.formatTimeMs(car.finishTimeSec);
+        }
+        await this.saveRaceRecord(car);
+      }
+    }
+
+    // 2. Reset Race State
     this.raceState = "READY";
     this.raceStartTime = null;
     this.raceElapsedSec = 0.0;
 
+    // 3. Reset all car fields
     for (const car of Object.values(this.cars)) {
       car.lap = 0;
       car.progress = 0.0;
+      car.speed = 0.0;
+      car.omega = 0.0;
       car.bestLapTime = null;
-      car.lapStartTime = Date.now();
+      car.lapStartTime = null;
       car.finished = false;
       car.finishTimeSec = null;
       car.finishTimeStr = null;
+      car.saved = false;
       car.powerup = 0;
       car.trail = [];
+      car.baseRawLap = null; // Sync fresh on next race
     }
 
+    // 4. Reset Driver Names back to default Player 1 / Player 2
+    this.updateDriverName("Car 1 Red", "Player 1");
+    this.updateDriverName("Car 2 Blue", "Player 2");
+    if (this.dom.driverInput1) this.dom.driverInput1.value = "Player 1";
+    if (this.dom.driverInput2) this.dom.driverInput2.value = "Player 2";
+    try {
+      localStorage.setItem("smash_driver_1", "Player 1");
+      localStorage.setItem("smash_driver_2", "Player 2");
+    } catch (e) {}
+
+    if (this.dom.c1TeleName) this.dom.c1TeleName.textContent = "Player 1";
+    if (this.dom.c2TeleName) this.dom.c2TeleName.textContent = "Player 2";
+    if (this.dom.hudP1Name) this.dom.hudP1Name.textContent = "PLAYER 1";
+    if (this.dom.hudP2Name) this.dom.hudP2Name.textContent = "PLAYER 2";
+
+    // 5. Reset UI Controls & Clocks
     if (this.dom.btnStartRace) {
       this.dom.btnStartRace.textContent = "▶ START RACE";
       this.dom.btnStartRace.classList.remove("racing");
@@ -589,7 +642,12 @@ class LiveRaceRadarApp {
       this.dom.raceClock.textContent = "00:00.000";
     }
 
-    console.log("[Race Control] Race reset to READY.");
+    // 6. Reset simulation if demo mode active
+    if (this.demoMode) {
+      this.initDemoSimulation();
+    }
+
+    console.log("[Race Control] Race reset to READY. All fields and names restored to defaults.");
     this.updateLeaderboardUI();
   }
 
@@ -614,6 +672,9 @@ class LiveRaceRadarApp {
   }
 
   async saveRaceRecord(car) {
+    if (car.saved) return;
+    car.saved = true;
+
     try {
       const payload = {
         player_name: car.playerName,
@@ -635,9 +696,9 @@ class LiveRaceRadarApp {
       console.warn("Could not save race record to API:", err);
     }
 
-    // Check if both 2 competing cars have completed the race
+    // Check if both competing cars have finished
     const competitors = Object.values(this.cars);
-    const allFinished = competitors.every(c => c.finished || c.status === "NOT_DETECTED");
+    const allFinished = competitors.every(c => c.finished);
     if (allFinished) {
       this.raceState = "FINISHED";
       if (this.dom.raceStatusTag) {
@@ -733,25 +794,36 @@ class LiveRaceRadarApp {
     car.x_m = Number(pkt.x_m || 0.0);
     car.y_m = Number(pkt.y_m || 0.0);
 
-    const newLap = Number(pkt.lap || 0);
+    const rawLap = Number(pkt.lap || 0);
+    car.lastRawLap = rawLap;
 
-    // Lap crossing logic
-    if (newLap > car.lap && !car.finished) {
-      const now = Date.now();
-      const lapTime = (now - car.lapStartTime) / 1000;
-      if (!car.bestLapTime || lapTime < car.bestLapTime) {
-        car.bestLapTime = lapTime;
+    // Lap counting relative to race start
+    if (this.raceState === "RACING") {
+      if (car.baseRawLap === null || car.baseRawLap === undefined) {
+        car.baseRawLap = rawLap;
       }
-      car.lapStartTime = now;
-      car.lap = newLap;
+      const raceLap = Math.max(0, rawLap - car.baseRawLap);
 
-      // Check if target laps completed
-      if (this.raceState === "RACING" && car.lap >= this.targetLaps) {
-        car.finished = true;
-        car.finishTimeSec = (now - this.raceStartTime) / 1000;
-        car.finishTimeStr = this.formatTimeMs(car.finishTimeSec);
-        this.saveRaceRecord(car);
+      // Lap crossing logic
+      if (raceLap > car.lap && !car.finished) {
+        const now = Date.now();
+        const lapTime = (now - car.lapStartTime) / 1000;
+        if (!car.bestLapTime || lapTime < car.bestLapTime) {
+          car.bestLapTime = lapTime;
+        }
+        car.lapStartTime = now;
+        car.lap = raceLap;
+
+        // Check if target laps completed
+        if (car.lap >= this.targetLaps) {
+          car.finished = true;
+          car.finishTimeSec = (now - this.raceStartTime) / 1000;
+          car.finishTimeStr = this.formatTimeMs(car.finishTimeSec);
+          this.saveRaceRecord(car);
+        }
       }
+    } else if (!car.finished) {
+      car.lap = 0;
     }
 
     car.progress = Math.min(100.0, Math.max(0.0, Number(pkt.progress || 0.0)));
@@ -1187,14 +1259,18 @@ class LiveRaceRadarApp {
   }
 
   initDemoSimulation() {
+    if (this.demoTimeoutId) {
+      clearTimeout(this.demoTimeoutId);
+      this.demoTimeoutId = null;
+    }
     const waypoints = (this.centerlinePoints && this.centerlinePoints.length >= 6)
       ? this.centerlinePoints
       : [[400, 500], [900, 300], [1400, 500], [900, 700]];
 
     const W = waypoints.length;
     const simCars = [
-      { name: "Car 1 Red", speedBase: 1.85, progIndex: 0, lap: 0 },
-      { name: "Car 2 Blue", speedBase: 1.75, progIndex: Math.floor(W * 0.15), lap: 0 }
+      { name: "Car 1 Red", speedBase: 1.85, progIndex: 0, lap: 0, lastProgress: 0.0 },
+      { name: "Car 2 Blue", speedBase: 1.75, progIndex: Math.floor(W * 0.15), lap: 0, lastProgress: 0.0 }
     ];
 
     const runSimStep = () => {
@@ -1243,7 +1319,7 @@ class LiveRaceRadarApp {
 
       this.packetCount += 2;
       this.fpsCount += 2;
-      setTimeout(runSimStep, 33);
+      this.demoTimeoutId = setTimeout(runSimStep, 33);
     };
 
     runSimStep();

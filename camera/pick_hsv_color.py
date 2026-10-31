@@ -11,7 +11,7 @@ if str(_DIR / "track") not in sys.path:
 try:
     from hybrid_config import CAMERA_INDEX as CFG_CAMERA_INDEX
 except Exception:
-    CFG_CAMERA_INDEX = 1
+    CFG_CAMERA_INDEX = 0
 
 # Accept camera index as command-line argument, e.g.: python camera/pick_hsv_color.py 1
 CAMERA_INDEX = int(sys.argv[1]) if len(sys.argv) > 1 else CFG_CAMERA_INDEX

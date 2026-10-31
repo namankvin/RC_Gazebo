@@ -6,6 +6,7 @@ from pathlib import Path
 P = Path(__file__).resolve().parent
 
 # Camera configuration (DirectShow with MSMF fallback)
+# Set default to 0 (Overhead camera)
 CAMERA_INDEX = int(os.getenv('CAMERA_INDEX', '0'))
 CAM_W = 1920
 CAM_H = 1080
@@ -30,28 +31,23 @@ TAG_XY = {
 TRACK_TAGS = [0, 1, 2, 3]
 
 # Calibrated robust HSV profiles (Live sampled across all track sectors)
-# CAR 1 = Crimson Red, CAR 2 = Royal Blue, CAR 3 = Vibrant Neon Orange
+# 2-Car Head-to-Head: CAR 1 = Crimson Red, CAR 2 = Royal Blue
 CAR_CONFIGS = {
     'Car 1 Red': [
         # Standard Red (lower hue band wrap-around)
-        (np.array([0, 75, 115]), np.array([10, 255, 255])),
-        # Standard Red (upper hue band: sampled 172-177, S:114-220, V:180-255)
-        (np.array([166, 75, 115]), np.array([179, 255, 255])),
+        (np.array([0, 130, 140]), np.array([10, 255, 255])),
+        # Standard Red (upper hue band: live sampled 174-178, S:144-240, V:149-255)
+        (np.array([168, 130, 140]), np.array([179, 255, 255])),
     ],
     'Car 2 Blue': [
-        # Royal / Electric Blue (sampled 106-112, S:106-143, V:127-249)
-        (np.array([97, 65, 80]), np.array([121, 255, 255])),
-    ],
-    'Car 3 Orange': [
-        # Vibrant Neon Orange (Hue 12-26: completely isolated from Red 0-10 and Green floor)
-        (np.array([12, 110, 90]), np.array([26, 255, 255])),
+        # Royal / Electric Blue (live sampled 107-109, S:158-185, V:192-255)
+        (np.array([98, 100, 120]), np.array([118, 255, 255])),
     ]
 }
 
 COLORS = {
     'Car 1 Red': (0, 0, 255),
-    'Car 2 Blue': (255, 0, 0),
-    'Car 3 Orange': (0, 140, 255)
+    'Car 2 Blue': (255, 0, 0)
 }
 
 def camera(index=None):

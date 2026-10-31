@@ -49,6 +49,27 @@ def format_time_ms(seconds):
     s = seconds % 60
     return f"{m:02d}:{s:06.3f}"
 
+def parse_time_input(val):
+    """Parses float seconds or mm:ss.ms string into float seconds."""
+    if val is None or val == "":
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val)
+    val_str = str(val).strip()
+    if ":" in val_str:
+        parts = val_str.split(":")
+        try:
+            if len(parts) == 2:
+                return float(parts[0]) * 60.0 + float(parts[1])
+            elif len(parts) == 3:
+                return float(parts[0]) * 3600.0 + float(parts[1]) * 60.0 + float(parts[2])
+        except ValueError:
+            return 0.0
+    try:
+        return float(val_str)
+    except ValueError:
+        return 0.0
+
 class SQLiteLeaderboard:
     def __init__(self, path=SQLITE_PATH):
         self.path = path
@@ -84,8 +105,10 @@ class SQLiteLeaderboard:
     def add_entry(self, player_name, car_name, car_color, target_laps, total_time_sec, best_lap_sec=None):
         now = time.time()
         date_str = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S")
-        tot_str = format_time_ms(total_time_sec)
-        best_str = format_time_ms(best_lap_sec) if best_lap_sec else tot_str
+        tot_sec = parse_time_input(total_time_sec)
+        best_sec = parse_time_input(best_lap_sec) if best_lap_sec is not None and str(best_lap_sec).strip() != "" else None
+        tot_str = format_time_ms(tot_sec)
+        best_str = format_time_ms(best_sec) if best_sec else tot_str
 
         with self._get_conn() as conn:
             cur = conn.execute("""
@@ -99,9 +122,9 @@ class SQLiteLeaderboard:
                 car_name,
                 car_color,
                 int(target_laps),
-                float(total_time_sec),
+                float(tot_sec),
                 tot_str,
-                float(best_lap_sec) if best_lap_sec else None,
+                float(best_sec) if best_sec else None,
                 best_str,
                 now,
                 date_str
@@ -109,6 +132,36 @@ class SQLiteLeaderboard:
             new_id = cur.lastrowid
 
         return self.get_entry_by_id(new_id)
+
+    def update_entry(self, entry_id, player_name, car_name, car_color, target_laps, total_time_sec, best_lap_sec=None):
+        tot_sec = parse_time_input(total_time_sec)
+        best_sec = parse_time_input(best_lap_sec) if best_lap_sec is not None and str(best_lap_sec).strip() != "" else None
+        tot_str = format_time_ms(tot_sec)
+        best_str = format_time_ms(best_sec) if best_sec else tot_str
+
+        with self._get_conn() as conn:
+            conn.execute("""
+                UPDATE all_day_leaderboard
+                SET player_name = ?, car_name = ?, car_color = ?, target_laps = ?,
+                    total_time_sec = ?, total_time_str = ?, best_lap_sec = ?, best_lap_str = ?
+                WHERE id = ?
+            """, (
+                player_name.strip() or "Anonymous Driver",
+                car_name,
+                car_color,
+                int(target_laps),
+                float(tot_sec),
+                tot_str,
+                float(best_sec) if best_sec else None,
+                best_str,
+                int(entry_id)
+            ))
+        return self.get_entry_by_id(entry_id)
+
+    def delete_entry(self, entry_id):
+        with self._get_conn() as conn:
+            conn.execute("DELETE FROM all_day_leaderboard WHERE id = ?", (int(entry_id),))
+        return {"status": "deleted", "id": int(entry_id)}
 
     def get_entry_by_id(self, entry_id):
         with self._get_conn() as conn:
@@ -166,24 +219,56 @@ class MongoLeaderboard:
     def add_entry(self, player_name, car_name, car_color, target_laps, total_time_sec, best_lap_sec=None):
         now = time.time()
         date_str = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S")
-        tot_str = format_time_ms(total_time_sec)
-        best_str = format_time_ms(best_lap_sec) if best_lap_sec else tot_str
+        tot_sec = parse_time_input(total_time_sec)
+        best_sec = parse_time_input(best_lap_sec) if best_lap_sec is not None and str(best_lap_sec).strip() != "" else None
+        tot_str = format_time_ms(tot_sec)
+        best_str = format_time_ms(best_sec) if best_sec else tot_str
 
         doc = {
             "player_name": player_name.strip() or "Anonymous Driver",
             "car_name": car_name,
             "car_color": car_color,
             "target_laps": int(target_laps),
-            "total_time_sec": float(total_time_sec),
+            "total_time_sec": float(tot_sec),
             "total_time_str": tot_str,
-            "best_lap_sec": float(best_lap_sec) if best_lap_sec else None,
+            "best_lap_sec": float(best_sec) if best_sec else None,
             "best_lap_str": best_str,
             "timestamp": now,
             "date_str": date_str
         }
         res = self.col.insert_one(doc)
-        doc["_id"] = str(res.inserted_id)
+        doc["id"] = str(res.inserted_id)
+        if "_id" in doc: del doc["_id"]
         return doc
+
+    def update_entry(self, entry_id, player_name, car_name, car_color, target_laps, total_time_sec, best_lap_sec=None):
+        from bson import ObjectId
+        tot_sec = parse_time_input(total_time_sec)
+        best_sec = parse_time_input(best_lap_sec) if best_lap_sec is not None and str(best_lap_sec).strip() != "" else None
+        tot_str = format_time_ms(tot_sec)
+        best_str = format_time_ms(best_sec) if best_sec else tot_str
+
+        update_fields = {
+            "player_name": player_name.strip() or "Anonymous Driver",
+            "car_name": car_name,
+            "car_color": car_color,
+            "target_laps": int(target_laps),
+            "total_time_sec": float(tot_sec),
+            "total_time_str": tot_str,
+            "best_lap_sec": float(best_sec) if best_sec else None,
+            "best_lap_str": best_str,
+        }
+        self.col.update_one({"_id": ObjectId(entry_id)}, {"$set": update_fields})
+        doc = self.col.find_one({"_id": ObjectId(entry_id)})
+        if doc:
+            doc["id"] = str(doc["_id"])
+            del doc["_id"]
+        return doc
+
+    def delete_entry(self, entry_id):
+        from bson import ObjectId
+        self.col.delete_one({"_id": ObjectId(entry_id)})
+        return {"status": "deleted", "id": str(entry_id)}
 
     def get_leaderboard(self, search_query=None, target_laps=None):
         filt = {}

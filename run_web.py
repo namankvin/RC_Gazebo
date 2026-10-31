@@ -95,8 +95,68 @@ class CustomHTTPHandler(http.server.SimpleHTTPRequestHandler):
                     total_time_sec=body.get('total_time_sec', 0.0),
                     best_lap_sec=body.get('best_lap_sec', None)
                 )
-                print(f"[Leaderboard] Saved new record: {entry['player_name']} ({entry['car_name']}) -> {entry['total_time_str']} (Rank #{entry.get('rank', '-')})")
+                print(f"[Leaderboard] Saved record: {entry['player_name']} ({entry['car_name']}) -> {entry['total_time_str']} (Rank #{entry.get('rank', '-')})")
                 payload = json.dumps({"status": "success", "entry": entry}).encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            except Exception as e:
+                err = json.dumps({"status": "error", "message": str(e)}).encode('utf-8')
+                self.send_response(400)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+                return
+
+        if parsed.path == '/api/leaderboard/update':
+            try:
+                body = json.loads(post_data.decode('utf-8'))
+                entry_id = body.get('id')
+                if not entry_id:
+                    raise ValueError("Missing 'id' parameter for update")
+                entry = db.update_entry(
+                    entry_id=entry_id,
+                    player_name=body.get('player_name', 'Anonymous Driver'),
+                    car_name=body.get('car_name', 'Car 1 Red'),
+                    car_color=body.get('car_color', '#EF4444'),
+                    target_laps=body.get('target_laps', 3),
+                    total_time_sec=body.get('total_time_sec', 0.0),
+                    best_lap_sec=body.get('best_lap_sec', None)
+                )
+                print(f"[Leaderboard] Updated record #{entry_id}: {entry['player_name']} -> {entry['total_time_str']}")
+                payload = json.dumps({"status": "success", "entry": entry}).encode('utf-8')
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+            except Exception as e:
+                err = json.dumps({"status": "error", "message": str(e)}).encode('utf-8')
+                self.send_response(400)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+                return
+
+        if parsed.path == '/api/leaderboard/delete':
+            try:
+                body = json.loads(post_data.decode('utf-8')) if post_data else {}
+                entry_id = body.get('id')
+                if not entry_id:
+                    # Check query string
+                    qs = parse_qs(parsed.query)
+                    entry_id = qs.get('id', [None])[0]
+                if not entry_id:
+                    raise ValueError("Missing 'id' parameter for deletion")
+                res = db.delete_entry(entry_id)
+                print(f"[Leaderboard] Deleted record #{entry_id}")
+                payload = json.dumps({"status": "success", "result": res}).encode('utf-8')
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(payload)))

@@ -8,27 +8,18 @@ CAR_CONFIGS = {
     "Car 1 Red": {
         "ranges": [
             # Standard Red (lower hue band)
-            (np.array([0, 50, 70]), np.array([14, 255, 255])),
-            # Standard Red (upper hue wrap-around band)
-            (np.array([165, 50, 70]), np.array([179, 255, 255])),
-            # Measured warm highlight / flashlight / shadow deflection (H=25..29, S=76..78, V=154..217)
-            (np.array([15, 20, 85]), np.array([38, 255, 255])),
+            (np.array([0, 130, 140]), np.array([10, 255, 255])),
+            # Standard Red (upper hue wrap-around band, live sampled 174-178)
+            (np.array([168, 130, 140]), np.array([179, 255, 255])),
         ],
         "color": (0, 0, 255),
     },
     "Car 2 Blue": {
         "ranges": [
-            # Measured Blue: normal, flashlight, shadow (H=93..97, S=128..139, V=193..255)
-            (np.array([82, 65, 110]), np.array([110, 255, 255])),
+            # Measured Blue (live sampled 107-109, S:158-185, V:192-255)
+            (np.array([98, 100, 120]), np.array([118, 255, 255])),
         ],
         "color": (255, 0, 0),
-    },
-    "Car 3 Orange": {
-        "ranges": [
-            # Measured Green: normal, flashlight, shadow (H=57..59, S=106..115, V=169..227)
-            (np.array([46, 45, 95]), np.array([72, 255, 255])),
-        ],
-        "color": (0, 255, 0),
     },
 }
 def open_camera(index):

@@ -384,6 +384,151 @@
       justify-content: space-between;
       align-items: center;
     }
+    /* Action Buttons & Manual Entry Styles */
+    .btn-add-primary {
+      background: #00E5FF;
+      color: #000000;
+      border-color: #00E5FF;
+      box-shadow: 0 0 10px rgba(0, 229, 255, 0.35);
+    }
+    .btn-add-primary:hover {
+      background: #FFFFFF;
+      color: #000000;
+      border-color: #FFFFFF;
+      box-shadow: 0 0 16px rgba(255, 255, 255, 0.6);
+    }
+
+    .action-cell {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .btn-row-action {
+      background: #1E2D48;
+      border: 1px solid #334A70;
+      color: #FFFFFF;
+      padding: 5px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 13px;
+      line-height: 1;
+      transition: all 0.2s;
+    }
+    .btn-row-action:hover {
+      transform: scale(1.08);
+    }
+    .btn-row-action.btn-edit:hover {
+      background: #FACC15;
+      color: #000000;
+      border-color: #FACC15;
+      box-shadow: 0 0 8px rgba(250, 204, 21, 0.5);
+    }
+    .btn-row-action.btn-delete:hover {
+      background: #EF4444;
+      color: #FFFFFF;
+      border-color: #EF4444;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Modal Backdrop & Dialog */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.85);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-overlay.active {
+      display: flex;
+    }
+    .modal-card {
+      background: #0E1626;
+      border: 2px solid var(--accent-cyan);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 480px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.8), 0 0 20px rgba(0, 229, 255, 0.25);
+      overflow: hidden;
+      animation: modalPop 0.2s ease-out;
+    }
+    @keyframes modalPop {
+      from { transform: scale(0.92); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    .modal-header {
+      background: #142036;
+      padding: 16px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--card-border);
+    }
+    .modal-header h2 {
+      margin: 0;
+      font-size: 15px;
+      color: #FFFFFF;
+      letter-spacing: 1px;
+      font-weight: 800;
+    }
+    .modal-close-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 20px;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .modal-close-btn:hover {
+      color: #FFFFFF;
+    }
+    .modal-body {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .form-group label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: var(--accent-cyan);
+    }
+    .form-control {
+      background: #070B14;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 13px;
+      padding: 10px 12px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .form-control:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 8px rgba(0, 229, 255, 0.3);
+    }
+    .modal-footer {
+      padding: 16px 22px;
+      background: #142036;
+      border-top: 1px solid var(--card-border);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+    }
   </style>
 </head>
 <body>
@@ -398,6 +543,9 @@
       </div>
     </div>
     <div class="lb-nav-actions">
+      <button id="btn-add-manual" class="btn-nav btn-add-primary" onclick="openManualAddModal()" title="Add Manual Race Result">
+        <span>➕</span> MANUAL ENTRY
+      </button>
       <a href="index.html" class="btn-nav">
         <span>🏁</span> LIVE RACE RADAR
       </a>
@@ -409,6 +557,53 @@
       </button>
     </div>
   </header>
+
+  <!-- Modal Dialog for Add / Edit Entry -->
+  <div class="modal-overlay" id="entry-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modal-title">ADD MANUAL RACE ENTRY</h2>
+        <button class="modal-close-btn" onclick="closeModal()">✕</button>
+      </div>
+      <form id="entry-form" onsubmit="handleSaveEntry(event)">
+        <div class="modal-body">
+          <input type="hidden" id="entry-id" value="" />
+
+          <div class="form-group">
+            <label for="form-player-name">DRIVER / PLAYER NAME *</label>
+            <input type="text" id="form-player-name" class="form-control" placeholder="e.g. Lewis, Rishabh" required />
+          </div>
+
+          <div class="form-group">
+            <label for="form-car-name">KART / COLOR</label>
+            <select id="form-car-name" class="form-control">
+              <option value="Car 1 Red">Car 1 Red (#EF4444)</option>
+              <option value="Car 2 Blue">Car 2 Blue (#3B82F6)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="form-target-laps">TARGET LAPS</label>
+            <input type="number" id="form-target-laps" class="form-control" value="3" min="1" max="50" required />
+          </div>
+
+          <div class="form-group">
+            <label for="form-total-time">TOTAL TIME * (mm:ss.ms or seconds)</label>
+            <input type="text" id="form-total-time" class="form-control" placeholder="e.g. 01:14.325 or 74.325" required />
+          </div>
+
+          <div class="form-group">
+            <label for="form-best-lap">BEST LAP TIME (optional, mm:ss.ms or seconds)</label>
+            <input type="text" id="form-best-lap" class="form-control" placeholder="e.g. 00:23.150 or 23.15" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-nav" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn-nav btn-add-primary" id="btn-save-entry">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Main Leaderboard Body -->
   <main class="lb-container">
@@ -460,11 +655,12 @@
             <th>BEST LAP</th>
             <th>GAP TO P1</th>
             <th>TIMESTAMP</th>
+            <th style="text-align: center; width: 90px;">ACTIONS</th>
           </tr>
         </thead>
         <tbody id="leaderboard-tbody">
           <tr>
-            <td colspan="8" class="empty-state">
+            <td colspan="9" class="empty-state">
               <h3>Loading Leaderboard...</h3>
               <p>Fetching all-day race records from the database.</p>
             </td>
@@ -531,9 +727,9 @@
       if (!records || records.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="8" class="empty-state">
+            <td colspan="9" class="empty-state">
               <h3>No Racers Found</h3>
-              <p>${currentSearch ? 'No drivers matching "' + currentSearch + '"' : 'No completed races have been logged yet today. Start a race on the Radar page!'}</p>
+              <p>${currentSearch ? 'No drivers matching "' + currentSearch + '"' : 'No completed races have been logged yet today. Start a race on the Radar page or use [➕ MANUAL ENTRY]!'}</p>
             </td>
           </tr>
         `;
@@ -569,6 +765,12 @@
             <td><span class="best-lap-val">${r.best_lap_str || '--:--.---'}</span></td>
             <td>${gapStr}</td>
             <td><span class="date-val">${r.date_str || ''}</span></td>
+            <td>
+              <div class="action-cell">
+                <button class="btn-row-action btn-edit" onclick="openEditModal('${r.id}')" title="Edit Race Entry">✏️</button>
+                <button class="btn-row-action btn-delete" onclick="deleteEntry('${r.id}', '${escapeHtml(r.player_name)}')" title="Delete Entry">🗑️</button>
+              </div>
+            </td>
           </tr>
         `;
       });
@@ -578,6 +780,110 @@
 
     function escapeHtml(str) {
       return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Modal Control Functions
+    function openManualAddModal() {
+      document.getElementById('modal-title').textContent = "ADD MANUAL RACE ENTRY";
+      document.getElementById('entry-id').value = "";
+      document.getElementById('form-player-name').value = "";
+      document.getElementById('form-car-name').value = "Car 1 Red";
+      document.getElementById('form-target-laps').value = "3";
+      document.getElementById('form-total-time').value = "";
+      document.getElementById('form-best-lap').value = "";
+      document.getElementById('btn-save-entry').textContent = "Save Entry";
+      document.getElementById('entry-modal').classList.add('active');
+      document.getElementById('form-player-name').focus();
+    }
+
+    function openEditModal(id) {
+      const record = allRecords.find(r => String(r.id) === String(id));
+      if (!record) return;
+
+      document.getElementById('modal-title').textContent = "EDIT RACE RECORD #" + id;
+      document.getElementById('entry-id').value = record.id;
+      document.getElementById('form-player-name').value = record.player_name;
+      document.getElementById('form-car-name').value = record.car_name;
+      document.getElementById('form-target-laps').value = record.target_laps;
+      document.getElementById('form-total-time').value = record.total_time_str;
+      document.getElementById('form-best-lap').value = record.best_lap_str || "";
+      document.getElementById('btn-save-entry').textContent = "Update Record";
+      document.getElementById('entry-modal').classList.add('active');
+      document.getElementById('form-player-name').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('entry-modal').classList.remove('active');
+    }
+
+    async function handleSaveEntry(e) {
+      e.preventDefault();
+      const id = document.getElementById('entry-id').value;
+      const playerName = document.getElementById('form-player-name').value.trim();
+      const carName = document.getElementById('form-car-name').value;
+      const carColor = carName.includes("Red") ? "#EF4444" : "#3B82F6";
+      const targetLaps = parseInt(document.getElementById('form-target-laps').value) || 3;
+      const totalTime = document.getElementById('form-total-time').value.trim();
+      const bestLap = document.getElementById('form-best-lap').value.trim();
+
+      const payload = {
+        player_name: playerName,
+        car_name: carName,
+        car_color: carColor,
+        target_laps: targetLaps,
+        total_time_sec: totalTime,
+        best_lap_sec: bestLap || null
+      };
+
+      try {
+        let res;
+        if (id) {
+          payload.id = id;
+          res = await fetch('/api/leaderboard/update', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+        } else {
+          res = await fetch('/api/leaderboard', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+        }
+
+        if (res.ok) {
+          closeModal();
+          loadStats();
+          loadLeaderboard();
+        } else {
+          const err = await res.json();
+          alert("Error saving record: " + (err.message || "Failed"));
+        }
+      } catch (err) {
+        alert("Server error: " + err);
+      }
+    }
+
+    async function deleteEntry(id, name) {
+      if (!confirm(`Are you sure you want to delete the record for "${name}" (ID #${id})?`)) {
+        return;
+      }
+      try {
+        const res = await fetch('/api/leaderboard/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: id })
+        });
+        if (res.ok) {
+          loadStats();
+          loadLeaderboard();
+        } else {
+          alert("Could not delete record.");
+        }
+      } catch (err) {
+        alert("Server error: " + err);
+      }
     }
 
     // Search input listener (debounced)
