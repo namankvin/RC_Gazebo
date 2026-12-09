@@ -1,0 +1,7 @@
+ESP32HWEncoder	KEYWORD1
+SmoothingSensor	KEYWORD1
+init	KEYWORD2
+getAngle	KEYWORD2
+getVelocity	KEYWORD2
+getSensorAngle	KEYWORD2
+update	KEYWORD2
